@@ -120,12 +120,22 @@ describe('sanitizeMetadata', () => {
         expect(cleaned.publicField).toBe('safe');
     });
 
-    it('redacts full entry transaction payloads', () => {
+    it('redacts full entry, updates, payload, amount, and description recursively', () => {
         const cleaned = sanitizeMetadata({
             entry: { amount: 150, description: 'Private expense' },
+            updates: { amount: 200, description: 'Edited expense' },
+            payload: { amount: 50 },
+            nested: { amount: 12.34, description: 'Nested secret', safe: 'ok' },
         });
 
         expect(cleaned.entry).toBe('[TRANSACTION_PAYLOAD]');
+        expect(cleaned.updates).toBe('[TRANSACTION_PAYLOAD]');
+        expect(cleaned.payload).toBe('[TRANSACTION_PAYLOAD]');
+        expect(cleaned.nested).toEqual({
+            amount: '[REDACTED]',
+            description: '[REDACTED]',
+            safe: 'ok',
+        });
     });
 });
 
@@ -226,5 +236,60 @@ describe('persistToSupabase', () => {
             '[ErrorLogger] Supabase insert failed:',
             { message: 'RLS policy violation' }
         );
+    });
+
+    it('logs HTTP status error when /api/log-error fallback returns non-OK response', async () => {
+        const originalFetch = global.fetch;
+        global.fetch = vi.fn().mockResolvedValueOnce({ ok: false, status: 500 } as Response);
+        mockInsert.mockResolvedValueOnce({
+            error: { message: 'RLS policy violation' },
+        });
+
+        try {
+            await expect(
+                persistToSupabase({
+                    action: 'updateExpense',
+                    message: '0 rows affected',
+                    stack: null,
+                    severity: 'error',
+                    metadata: {},
+                })
+            ).resolves.toBeUndefined();
+
+            expect(consoleErrorSpy).toHaveBeenCalledWith(
+                '[ErrorLogger] Fallback /api/log-error failed with status 500:',
+                { message: 'RLS policy violation' }
+            );
+        } finally {
+            global.fetch = originalFetch;
+        }
+    });
+
+    it('logs network error when /api/log-error fallback fetch rejects', async () => {
+        const originalFetch = global.fetch;
+        const netErr = new Error('Offline');
+        global.fetch = vi.fn().mockRejectedValueOnce(netErr);
+        mockInsert.mockResolvedValueOnce({
+            error: { message: 'RLS policy violation' },
+        });
+
+        try {
+            await expect(
+                persistToSupabase({
+                    action: 'updateIncome',
+                    message: '0 rows affected',
+                    stack: null,
+                    severity: 'error',
+                    metadata: {},
+                })
+            ).resolves.toBeUndefined();
+
+            expect(consoleErrorSpy).toHaveBeenCalledWith(
+                '[ErrorLogger] Fallback /api/log-error network error:',
+                netErr
+            );
+        } finally {
+            global.fetch = originalFetch;
+        }
     });
 });

@@ -94,7 +94,8 @@ function getClientMetadata(): Record<string, string> {
     };
 }
 
-export function sanitizeMetadata(metadata: Record<string, unknown>): Record<string, unknown> {
+export function sanitizeMetadata(metadata: Record<string, unknown>, depth = 0): Record<string, unknown> {
+    if (depth > 4) return { truncated: true };
     const clean: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(metadata)) {
         const lowerKey = key.toLowerCase();
@@ -102,11 +103,25 @@ export function sanitizeMetadata(metadata: Record<string, unknown>): Record<stri
             lowerKey.includes('email') ||
             lowerKey.includes('password') ||
             lowerKey.includes('token') ||
-            lowerKey.includes('secret')
+            lowerKey.includes('secret') ||
+            lowerKey.includes('amount') ||
+            lowerKey.includes('description')
         ) {
             clean[key] = '[REDACTED]';
-        } else if (lowerKey === 'entry' && typeof value === 'object' && value !== null) {
+        } else if (
+            (lowerKey === 'entry' || lowerKey === 'updates' || lowerKey === 'payload') &&
+            typeof value === 'object' &&
+            value !== null
+        ) {
             clean[key] = '[TRANSACTION_PAYLOAD]';
+        } else if (Array.isArray(value)) {
+            clean[key] = value.map((item) =>
+                item !== null && typeof item === 'object' && !Array.isArray(item)
+                    ? sanitizeMetadata(item as Record<string, unknown>, depth + 1)
+                    : item
+            );
+        } else if (value !== null && typeof value === 'object') {
+            clean[key] = sanitizeMetadata(value as Record<string, unknown>, depth + 1);
         } else {
             clean[key] = value;
         }
@@ -213,14 +228,17 @@ export async function persistToSupabase(entry: ErrorLogEntry): Promise<void> {
         // Fallback: in browser environments, post to /api/log-error server endpoint
         if (typeof window !== 'undefined' && typeof fetch === 'function') {
             try {
-                await fetch('/api/log-error', {
+                const res = await fetch('/api/log-error', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(entry),
                 });
+                if (!res.ok) {
+                    console.error(`[ErrorLogger] Fallback /api/log-error failed with status ${res.status}:`, persistErr);
+                }
                 return;
-            } catch {
-                // Suppress API fallback error
+            } catch (fallbackErr) {
+                console.error('[ErrorLogger] Fallback /api/log-error network error:', fallbackErr);
             }
         }
         console.error('[ErrorLogger] Supabase insert failed:', persistErr);

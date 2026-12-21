@@ -53,12 +53,13 @@ describe('AuthProvider – Multi-Level Error Logging & Security', () => {
         expect(logError).toHaveBeenCalledWith(
             'AuthProvider:signIn',
             expect.anything(),
-            expect.objectContaining({ email: 'victim@example.com' }),
+            {},
             'warning'
         );
-        // Verify password is NEVER passed to logError
+        // Verify email and password are NEVER passed to logError
         const calls = vi.mocked(logError).mock.calls;
         const loggedJson = JSON.stringify(calls);
+        expect(loggedJson).not.toContain('victim@example.com');
         expect(loggedJson).not.toContain('SuperSecretPass123!');
     });
 
@@ -82,7 +83,7 @@ describe('AuthProvider – Multi-Level Error Logging & Security', () => {
         expect(logError).toHaveBeenCalledWith(
             'AuthProvider:signUp',
             expect.anything(),
-            expect.objectContaining({ email: 'existing@example.com' }),
+            {},
             'warning'
         );
     });
@@ -134,7 +135,7 @@ describe('AuthProvider – Multi-Level Error Logging & Security', () => {
         expect(logError).toHaveBeenCalledWith(
             'AuthProvider:resetPassword',
             expect.anything(),
-            expect.objectContaining({ email: 'rate@example.com' }),
+            {},
             'warning'
         );
     });

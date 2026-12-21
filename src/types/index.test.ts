@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { IncomeEntry, ExpenseEntry } from '@/types';
+import type { IncomeEntry, ExpenseEntry, MutationResult } from '@/types';
 
 const makeIncome = (overrides: Partial<IncomeEntry> = {}): IncomeEntry => ({
     id: 'inc-1',
@@ -107,6 +107,17 @@ describe('Expense categories contract', () => {
     it('allows Home as a valid category on an ExpenseEntry', () => {
         const expense = makeExpense({ category: 'Home' });
         expect(expense.category).toBe('Home');
+    });
+});
+
+describe('MutationResult type contract', () => {
+    it('supports ok:true without error and ok:false with error message', () => {
+        const success: MutationResult = { ok: true };
+        const failure: MutationResult = { ok: false, error: '0 affected rows' };
+        expect(success.ok).toBe(true);
+        expect(success.error).toBeUndefined();
+        expect(failure.ok).toBe(false);
+        expect(failure.error).toBe('0 affected rows');
     });
 });
 

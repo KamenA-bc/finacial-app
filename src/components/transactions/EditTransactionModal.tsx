@@ -79,7 +79,7 @@ export const EditTransactionModal = ({
             } else {
                 const inc = transaction.entry as IncomeEntry;
                 setIsWorkIncome(Boolean(inc.isWorkIncome));
-                setIsWithKami(false);
+                setIsWithKami(Boolean(inc.isWithKami));
             }
         }
     }
@@ -121,8 +121,8 @@ export const EditTransactionModal = ({
         setIsSubmitting(true);
 
         try {
-            if (isExpense) {
-                await updateExpense(transaction.entry.id, {
+            const result = isExpense
+                ? await updateExpense(transaction.entry.id, {
                     amount: Math.round(numAmount * 100) / 100,
                     date,
                     description: description.trim(),
@@ -130,20 +130,17 @@ export const EditTransactionModal = ({
                     isWorkExpense,
                     isWithKami,
                     isWithOthers,
-                });
-            } else {
-                await updateIncome(transaction.entry.id, {
+                })
+                : await updateIncome(transaction.entry.id, {
                     amount: Math.round(numAmount * 100) / 100,
                     date,
                     description: description.trim(),
                     isWorkIncome,
-                    isWithKami: false,
+                    isWithKami,
                 });
-            }
 
-            const storeError = useFinancialStore.getState().error;
-            if (storeError) {
-                showToast(storeError, 'error');
+            if (!result.ok) {
+                showToast(result.error || 'Възникна грешка при запазване на транзакцията', 'error');
                 return;
             }
 

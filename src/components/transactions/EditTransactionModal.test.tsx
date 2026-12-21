@@ -138,7 +138,9 @@ describe('EditTransactionModal', () => {
     });
 
     it('submits updated expense values and calls updateExpense on the store', async () => {
-        const updateExpenseSpy = vi.spyOn(useFinancialStore.getState(), 'updateExpense').mockResolvedValue();
+        const updateExpenseSpy = vi
+            .spyOn(useFinancialStore.getState(), 'updateExpense')
+            .mockResolvedValue({ ok: true });
         const onClose = vi.fn();
 
         render(
@@ -174,14 +176,16 @@ describe('EditTransactionModal', () => {
         });
     });
 
-    it('submits updated income values and calls updateIncome on the store', async () => {
-        const updateIncomeSpy = vi.spyOn(useFinancialStore.getState(), 'updateIncome').mockResolvedValue();
+    it('submits updated income values, preserves isWithKami, and calls updateIncome on the store', async () => {
+        const updateIncomeSpy = vi
+            .spyOn(useFinancialStore.getState(), 'updateIncome')
+            .mockResolvedValue({ ok: true });
         const onClose = vi.fn();
 
         render(
             <EditTransactionModal
                 isOpen={true}
-                transaction={{ type: 'income', entry: mockIncome }}
+                transaction={{ type: 'income', entry: { ...mockIncome, isWithKami: true } }}
                 onClose={onClose}
             />
         );
@@ -198,10 +202,34 @@ describe('EditTransactionModal', () => {
                 date: '2026-03-10',
                 description: 'Consulting',
                 isWorkIncome: true,
-                isWithKami: false,
+                isWithKami: true,
             });
             expect(onClose).toHaveBeenCalled();
         });
+    });
+
+    it('keeps modal open and shows error toast when update returns ok:false even if global store.error is null', async () => {
+        vi.spyOn(useFinancialStore.getState(), 'updateExpense').mockResolvedValue({
+            ok: false,
+            error: '0 засегнати реда',
+        });
+        const onClose = vi.fn();
+
+        render(
+            <EditTransactionModal
+                isOpen={true}
+                transaction={{ type: 'expense', entry: mockExpense }}
+                onClose={onClose}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /запази промените/i }));
+
+        await waitFor(() => {
+            expect(useToastStore.getState().variant).toBe('error');
+            expect(useToastStore.getState().message).toBe('0 засегнати реда');
+        });
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it('closes on cancel button click', () => {

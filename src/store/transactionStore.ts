@@ -19,6 +19,7 @@ import {
     ExpenseCategory,
     FilterScope,
     TransactionFilters,
+    MutationResult,
 } from '@/types';
 import { toISODateString } from '@/lib/dateUtils';
 import { DEFAULT_TRANSACTION_FILTERS } from '@/lib/filterTransactions';
@@ -102,6 +103,14 @@ if (typeof window !== 'undefined') {
 
 // ── Module-level in-flight fetch deduplication map ───────────────────────────
 const inFlightFetches = new Map<string, Promise<void>>();
+
+// Tracks temp_* IDs explicitly deleted by the user while their INSERT is in flight.
+// Prevents fetchTransactions deduplication from triggering a spurious compensating DELETE.
+const deletedTempIds = new Set<string>();
+
+function getChangedFields(payload: Record<string, unknown>): string[] {
+    return Object.keys(payload);
+}
 
 export const useFinancialStore = create<FinancialStore>()((set, get) => ({
     incomeEntries: [],
@@ -254,7 +263,12 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
                     state.incomeEntries.forEach((e) => {
                         if (e.id.startsWith('temp_')) {
                             const matchingServer = newIncomeEntries.some(
-                                (s) => s.date === e.date && s.amount === e.amount && s.description === e.description
+                                (s) =>
+                                    s.date === e.date &&
+                                    s.amount === e.amount &&
+                                    s.description === e.description &&
+                                    s.isWorkIncome === e.isWorkIncome &&
+                                    s.isWithKami === e.isWithKami
                             );
                             if (!matchingServer) {
                                 incomeMap.set(e.id, e);
@@ -270,7 +284,14 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
                     state.expenseEntries.forEach((e) => {
                         if (e.id.startsWith('temp_')) {
                             const matchingServer = newExpenseEntries.some(
-                                (s) => s.date === e.date && s.amount === e.amount && s.description === e.description && s.category === e.category
+                                (s) =>
+                                    s.date === e.date &&
+                                    s.amount === e.amount &&
+                                    s.description === e.description &&
+                                    s.category === e.category &&
+                                    s.isWorkExpense === e.isWorkExpense &&
+                                    s.isWithKami === e.isWithKami &&
+                                    s.isWithOthers === e.isWithOthers
                             );
                             if (!matchingServer) {
                                 expenseMap.set(e.id, e);
@@ -292,6 +313,7 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
                         loadedYears: updatedLoadedYears,
                         userId,
                         isLoading: false,
+                        error: null,
                         lastFetchedAt: Date.now(),
                     };
                 });
@@ -314,12 +336,14 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
     addIncome: async (entry: Omit<IncomeEntry, 'id'>): Promise<void> => {
         const userId = get().userId;
         if (!userId) {
+            const message = 'Липсва активна потребителска сесия';
             logError(
                 'addIncome:unauthorized',
                 new Error('Attempted to add income without an authenticated userId'),
-                { entry },
+                { hasUserId: false },
                 'warning'
             );
+            set({ error: message });
             return;
         }
 
@@ -360,20 +384,41 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
                 return res;
             }, 'addIncome');
 
+            const row = data as Record<string, unknown>;
             const mapped: IncomeEntry = {
-                id: (data as Record<string, unknown>).id as string,
-                date: (data as Record<string, unknown>).date as string,
-                amount: (data as Record<string, unknown>).amount as number,
-                description: (data as Record<string, unknown>).description as string,
-                isWorkIncome: ((data as Record<string, unknown>).is_work_income as boolean) ?? false,
-                isWithKami: ((data as Record<string, unknown>).is_with_kami as boolean) ?? false,
+                id: row.id as string,
+                date: row.date as string,
+                amount: Number(row.amount),
+                description: (row.description as string | null) ?? '',
+                isWorkIncome: Boolean(row.is_work_income),
+                isWithKami: Boolean(row.is_with_kami),
             };
 
             // 2. Seamlessly swap temporary ID with persistent database ID
+            if (deletedTempIds.has(tempId)) {
+                deletedTempIds.delete(tempId);
+                try {
+                    await withJwtRetry(async () => {
+                        const res = await supabase
+                            .from('income_entries')
+                            .delete()
+                            .eq('id', mapped.id)
+                            .eq('user_id', userId)
+                            .select('id');
+                        if (res.error) throw res.error;
+                        if (!res.data || res.data.length === 0) {
+                            throw new Error('Compensating delete affected 0 rows');
+                        }
+                    }, 'addIncome:compensatingDelete');
+                } catch (delErr) {
+                    logError('addIncome:compensatingDelete', delErr, { entryId: mapped.id, userId });
+                }
+                return;
+            }
+
             const currentEntry = get().incomeEntries.find((e) => e.id === tempId);
             if (!currentEntry) {
-                // Entry was deleted by user while insert was in flight
-                supabase.from('income_entries').delete().eq('id', mapped.id).then(null, () => {});
+                // Likely deduplicated by an overlapping fetchTransactions — never delete the real row.
                 return;
             }
 
@@ -384,7 +429,7 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
                 currentEntry.isWorkIncome !== mapped.isWorkIncome ||
                 currentEntry.isWithKami !== mapped.isWithKami;
 
-            const finalEntry: IncomeEntry = {
+            let finalEntry: IncomeEntry = {
                 ...mapped,
                 date: currentEntry.date,
                 amount: currentEntry.amount,
@@ -394,13 +439,30 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
             };
 
             if (hasUserEdits) {
-                supabase.from('income_entries').update({
-                    date: finalEntry.date,
-                    amount: finalEntry.amount,
-                    description: finalEntry.description,
-                    is_work_income: finalEntry.isWorkIncome,
-                    is_with_kami: finalEntry.isWithKami,
-                }).eq('id', mapped.id).then(null, () => {});
+                try {
+                    await withJwtRetry(async () => {
+                        const res = await supabase
+                            .from('income_entries')
+                            .update({
+                                date: finalEntry.date,
+                                amount: finalEntry.amount,
+                                description: finalEntry.description,
+                                is_work_income: finalEntry.isWorkIncome,
+                                is_with_kami: finalEntry.isWithKami,
+                            })
+                            .eq('id', mapped.id)
+                            .eq('user_id', userId)
+                            .select('id');
+                        if (res.error) throw res.error;
+                        if (!res.data || res.data.length === 0) {
+                            throw new Error('Follow-up update affected 0 rows');
+                        }
+                    }, 'addIncome:followUpUpdate');
+                } catch (updErr) {
+                    logError('addIncome:followUpUpdate', updErr, { entryId: mapped.id, userId });
+                    set({ error: extractErrorMessage(updErr) });
+                    finalEntry = mapped;
+                }
             }
 
             set((state) => {
@@ -416,6 +478,7 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
                 return { incomeEntries: deduped.sort((a, b) => a.date.localeCompare(b.date)) };
             });
         } catch (err) {
+            deletedTempIds.delete(tempId);
             const message = extractErrorMessage(err);
             logError('addIncome', err, { userId });
             // 3. Roll back optimistic entry on failure
@@ -429,12 +492,14 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
     addExpense: async (entry: Omit<ExpenseEntry, 'id'>): Promise<void> => {
         const userId = get().userId;
         if (!userId) {
+            const message = 'Липсва активна потребителска сесия';
             logError(
                 'addExpense:unauthorized',
                 new Error('Attempted to add expense without an authenticated userId'),
-                { entry },
+                { hasUserId: false },
                 'warning'
             );
+            set({ error: message });
             return;
         }
 
@@ -479,22 +544,43 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
                 return res;
             }, 'addExpense');
 
+            const row = data as Record<string, unknown>;
             const mapped: ExpenseEntry = {
-                id: (data as Record<string, unknown>).id as string,
-                date: (data as Record<string, unknown>).date as string,
-                amount: (data as Record<string, unknown>).amount as number,
-                description: (data as Record<string, unknown>).description as string,
-                category: (data as Record<string, unknown>).category as ExpenseEntry['category'],
-                isWorkExpense: ((data as Record<string, unknown>).is_work_expense as boolean) ?? false,
-                isWithKami: ((data as Record<string, unknown>).is_with_kami as boolean) ?? false,
-                isWithOthers: ((data as Record<string, unknown>).is_with_others as boolean) ?? false,
+                id: row.id as string,
+                date: row.date as string,
+                amount: Number(row.amount),
+                description: (row.description as string | null) ?? '',
+                category: row.category as ExpenseEntry['category'],
+                isWorkExpense: Boolean(row.is_work_expense),
+                isWithKami: Boolean(row.is_with_kami),
+                isWithOthers: Boolean(row.is_with_others),
             };
 
             // 2. Seamlessly swap temporary ID with persistent database ID
+            if (deletedTempIds.has(tempId)) {
+                deletedTempIds.delete(tempId);
+                try {
+                    await withJwtRetry(async () => {
+                        const res = await supabase
+                            .from('expense_entries')
+                            .delete()
+                            .eq('id', mapped.id)
+                            .eq('user_id', userId)
+                            .select('id');
+                        if (res.error) throw res.error;
+                        if (!res.data || res.data.length === 0) {
+                            throw new Error('Compensating delete affected 0 rows');
+                        }
+                    }, 'addExpense:compensatingDelete');
+                } catch (delErr) {
+                    logError('addExpense:compensatingDelete', delErr, { entryId: mapped.id, userId });
+                }
+                return;
+            }
+
             const currentEntry = get().expenseEntries.find((e) => e.id === tempId);
             if (!currentEntry) {
-                // Entry was deleted by user while insert was in flight
-                supabase.from('expense_entries').delete().eq('id', mapped.id).then(null, () => {});
+                // Likely deduplicated by an overlapping fetchTransactions — never delete the real row.
                 return;
             }
 
@@ -507,7 +593,7 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
                 currentEntry.isWithKami !== mapped.isWithKami ||
                 currentEntry.isWithOthers !== mapped.isWithOthers;
 
-            const finalEntry: ExpenseEntry = {
+            let finalEntry: ExpenseEntry = {
                 ...mapped,
                 date: currentEntry.date,
                 amount: currentEntry.amount,
@@ -519,15 +605,32 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
             };
 
             if (hasUserEdits) {
-                supabase.from('expense_entries').update({
-                    date: finalEntry.date,
-                    amount: finalEntry.amount,
-                    description: finalEntry.description,
-                    category: finalEntry.category,
-                    is_work_expense: finalEntry.isWorkExpense,
-                    is_with_kami: finalEntry.isWithKami,
-                    is_with_others: finalEntry.isWithOthers,
-                }).eq('id', mapped.id).then(null, () => {});
+                try {
+                    await withJwtRetry(async () => {
+                        const res = await supabase
+                            .from('expense_entries')
+                            .update({
+                                date: finalEntry.date,
+                                amount: finalEntry.amount,
+                                description: finalEntry.description,
+                                category: finalEntry.category,
+                                is_work_expense: finalEntry.isWorkExpense,
+                                is_with_kami: finalEntry.isWithKami,
+                                is_with_others: finalEntry.isWithOthers,
+                            })
+                            .eq('id', mapped.id)
+                            .eq('user_id', userId)
+                            .select('id');
+                        if (res.error) throw res.error;
+                        if (!res.data || res.data.length === 0) {
+                            throw new Error('Follow-up update affected 0 rows');
+                        }
+                    }, 'addExpense:followUpUpdate');
+                } catch (updErr) {
+                    logError('addExpense:followUpUpdate', updErr, { entryId: mapped.id, userId });
+                    set({ error: extractErrorMessage(updErr) });
+                    finalEntry = mapped;
+                }
             }
 
             set((state) => {
@@ -543,6 +646,7 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
                 return { expenseEntries: deduped.sort((a, b) => a.date.localeCompare(b.date)) };
             });
         } catch (err) {
+            deletedTempIds.delete(tempId);
             const message = extractErrorMessage(err);
             logError('addExpense', err, { userId });
             // 3. Roll back optimistic entry on failure
@@ -553,19 +657,33 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
         }
     },
 
-    updateIncome: async (id: string, updates: UpdateIncomeInput): Promise<void> => {
+    updateIncome: async (id: string, updates: UpdateIncomeInput): Promise<MutationResult> => {
         const userId = get().userId;
         const previousEntries = get().incomeEntries;
         const targetIndex = previousEntries.findIndex((e) => e.id === id);
+        const changedFields = getChangedFields(updates as Record<string, unknown>);
 
         if (targetIndex === -1) {
+            const message = 'Записът не беше намерен';
             logError(
                 'updateIncome:notFound',
                 new Error(`Attempted to update income with id ${id} not found in store`),
-                { entryId: id, updates },
+                { entryId: id, changedFields },
                 'warning'
             );
-            return;
+            return { ok: false, error: message };
+        }
+
+        if (!id.startsWith('temp_') && !isMockTestUser(userId) && !userId) {
+            const message = 'Липсва активна потребителска сесия';
+            logError(
+                'updateIncome:unauthorized',
+                new Error('Attempted to update income without an authenticated userId'),
+                { entryId: id, changedFields },
+                'warning'
+            );
+            set({ error: message });
+            return { ok: false, error: message };
         }
 
         const existing = previousEntries[targetIndex];
@@ -587,7 +705,9 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
             };
         });
 
-        if (id.startsWith('temp_') || isMockTestUser(userId)) return;
+        if (id.startsWith('temp_') || isMockTestUser(userId)) {
+            return { ok: true };
+        }
 
         try {
             const dbPayload: Record<string, unknown> = {};
@@ -598,38 +718,68 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
             if (updates.isWithKami !== undefined) dbPayload.is_with_kami = updates.isWithKami;
 
             await withJwtRetry(async () => {
-                const { error } = await supabase
+                const { data, error } = await supabase
                     .from('income_entries')
                     .update(dbPayload)
                     .eq('id', id)
-                    .eq('user_id', userId);
+                    .eq('user_id', userId)
+                    .select('id');
 
                 if (error) throw error;
+                if (!data || data.length === 0) {
+                    const zeroRowError = new Error('Записът не беше обновен в базата данни (0 засегнати реда).');
+                    logError(
+                        'updateIncome:zeroRows',
+                        zeroRowError,
+                        { entryId: id, userId, changedFields },
+                        'error'
+                    );
+                    throw zeroRowError;
+                }
             }, 'updateIncome');
+
+            return { ok: true };
         } catch (err) {
             const message = extractErrorMessage(err);
-            logError('updateIncome', err, { entryId: id, updates, userId });
-            // 2. Roll back state on failure
-            set({
-                incomeEntries: previousEntries,
+            logError('updateIncome', err, { entryId: id, userId, changedFields });
+            // 2. Targeted rollback: restore only this record without clobbering concurrent edits
+            set((state) => ({
+                incomeEntries: state.incomeEntries
+                    .map((e) => (e.id === id ? existing : e))
+                    .sort((a, b) => a.date.localeCompare(b.date)),
                 error: message,
-            });
+            }));
+            return { ok: false, error: message };
         }
     },
 
-    updateExpense: async (id: string, updates: UpdateExpenseInput): Promise<void> => {
+    updateExpense: async (id: string, updates: UpdateExpenseInput): Promise<MutationResult> => {
         const userId = get().userId;
         const previousEntries = get().expenseEntries;
         const targetIndex = previousEntries.findIndex((e) => e.id === id);
+        const changedFields = getChangedFields(updates as Record<string, unknown>);
 
         if (targetIndex === -1) {
+            const message = 'Записът не беше намерен';
             logError(
                 'updateExpense:notFound',
                 new Error(`Attempted to update expense with id ${id} not found in store`),
-                { entryId: id, updates },
+                { entryId: id, changedFields },
                 'warning'
             );
-            return;
+            return { ok: false, error: message };
+        }
+
+        if (!id.startsWith('temp_') && !isMockTestUser(userId) && !userId) {
+            const message = 'Липсва активна потребителска сесия';
+            logError(
+                'updateExpense:unauthorized',
+                new Error('Attempted to update expense without an authenticated userId'),
+                { entryId: id, changedFields },
+                'warning'
+            );
+            set({ error: message });
+            return { ok: false, error: message };
         }
 
         const existing = previousEntries[targetIndex];
@@ -653,7 +803,9 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
             };
         });
 
-        if (id.startsWith('temp_') || isMockTestUser(userId)) return;
+        if (id.startsWith('temp_') || isMockTestUser(userId)) {
+            return { ok: true };
+        }
 
         try {
             const dbPayload: Record<string, unknown> = {};
@@ -666,36 +818,70 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
             if (updates.isWithOthers !== undefined) dbPayload.is_with_others = updates.isWithOthers;
 
             await withJwtRetry(async () => {
-                const { error } = await supabase
+                const { data, error } = await supabase
                     .from('expense_entries')
                     .update(dbPayload)
                     .eq('id', id)
-                    .eq('user_id', userId);
+                    .eq('user_id', userId)
+                    .select('id');
 
                 if (error) throw error;
+                if (!data || data.length === 0) {
+                    const zeroRowError = new Error('Записът не беше обновен в базата данни (0 засегнати реда).');
+                    logError(
+                        'updateExpense:zeroRows',
+                        zeroRowError,
+                        { entryId: id, userId, changedFields },
+                        'error'
+                    );
+                    throw zeroRowError;
+                }
             }, 'updateExpense');
+
+            return { ok: true };
         } catch (err) {
             const message = extractErrorMessage(err);
-            logError('updateExpense', err, { entryId: id, updates, userId });
-            // 2. Roll back state on failure
-            set({
-                expenseEntries: previousEntries,
+            logError('updateExpense', err, { entryId: id, userId, changedFields });
+            // 2. Targeted rollback: restore only this record without clobbering concurrent edits
+            set((state) => ({
+                expenseEntries: state.expenseEntries
+                    .map((e) => (e.id === id ? existing : e))
+                    .sort((a, b) => a.date.localeCompare(b.date)),
                 error: message,
-            });
+            }));
+            return { ok: false, error: message };
         }
     },
 
-    deleteIncome: async (id: string): Promise<void> => {
+    deleteIncome: async (id: string): Promise<MutationResult> => {
+        const userId = get().userId;
         const previousEntries = get().incomeEntries;
         const target = previousEntries.find((e) => e.id === id);
         if (!target) {
+            const message = 'Записът не беше намерен';
             logError(
                 'deleteIncome:notFound',
                 new Error(`Attempted to delete income with id ${id} not found in store`),
                 { entryId: id },
                 'warning'
             );
-            return;
+            return { ok: false, error: message };
+        }
+
+        if (!id.startsWith('temp_') && !isMockTestUser(userId) && !userId) {
+            const message = 'Липсва активна потребителска сесия';
+            logError(
+                'deleteIncome:unauthorized',
+                new Error('Attempted to delete income without an authenticated userId'),
+                { entryId: id },
+                'warning'
+            );
+            set({ error: message });
+            return { ok: false, error: message };
+        }
+
+        if (id.startsWith('temp_') && !isMockTestUser(userId)) {
+            deletedTempIds.add(id);
         }
 
         // 1. Optimistically remove immediately from local state
@@ -704,39 +890,78 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
             error: null,
         }));
 
-        if (id.startsWith('temp_')) return;
+        if (id.startsWith('temp_') || isMockTestUser(userId)) {
+            return { ok: true };
+        }
 
         try {
             await withJwtRetry(async () => {
-                const { error } = await supabase
+                const { data, error } = await supabase
                     .from('income_entries')
                     .delete()
-                    .eq('id', id);
+                    .eq('id', id)
+                    .eq('user_id', userId)
+                    .select('id');
 
                 if (error) throw error;
+                if (!data || data.length === 0) {
+                    const zeroRowError = new Error('Записът не беше изтрит от базата данни (0 засегнати реда).');
+                    logError(
+                        'deleteIncome:zeroRows',
+                        zeroRowError,
+                        { entryId: id, userId },
+                        'error'
+                    );
+                    throw zeroRowError;
+                }
             }, 'deleteIncome');
+
+            return { ok: true };
         } catch (err) {
             const message = extractErrorMessage(err);
-            logError('deleteIncome', err, { entryId: id });
-            // 2. Roll back state on failure
-            set({
-                incomeEntries: previousEntries,
-                error: message,
+            logError('deleteIncome', err, { entryId: id, userId });
+            // 2. Targeted rollback: restore only the deleted record
+            set((state) => {
+                const exists = state.incomeEntries.some((e) => e.id === id);
+                const restored = exists ? state.incomeEntries : [...state.incomeEntries, target];
+                return {
+                    incomeEntries: restored.sort((a, b) => a.date.localeCompare(b.date)),
+                    error: message,
+                };
             });
+            return { ok: false, error: message };
         }
     },
 
-    deleteExpense: async (id: string): Promise<void> => {
+    deleteExpense: async (id: string): Promise<MutationResult> => {
+        const userId = get().userId;
         const previousEntries = get().expenseEntries;
         const target = previousEntries.find((e) => e.id === id);
         if (!target) {
+            const message = 'Записът не беше намерен';
             logError(
                 'deleteExpense:notFound',
                 new Error(`Attempted to delete expense with id ${id} not found in store`),
                 { entryId: id },
                 'warning'
             );
-            return;
+            return { ok: false, error: message };
+        }
+
+        if (!id.startsWith('temp_') && !isMockTestUser(userId) && !userId) {
+            const message = 'Липсва активна потребителска сесия';
+            logError(
+                'deleteExpense:unauthorized',
+                new Error('Attempted to delete expense without an authenticated userId'),
+                { entryId: id },
+                'warning'
+            );
+            set({ error: message });
+            return { ok: false, error: message };
+        }
+
+        if (id.startsWith('temp_') && !isMockTestUser(userId)) {
+            deletedTempIds.add(id);
         }
 
         // 1. Optimistically remove immediately from local state
@@ -745,25 +970,46 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
             error: null,
         }));
 
-        if (id.startsWith('temp_')) return;
+        if (id.startsWith('temp_') || isMockTestUser(userId)) {
+            return { ok: true };
+        }
 
         try {
             await withJwtRetry(async () => {
-                const { error } = await supabase
+                const { data, error } = await supabase
                     .from('expense_entries')
                     .delete()
-                    .eq('id', id);
+                    .eq('id', id)
+                    .eq('user_id', userId)
+                    .select('id');
 
                 if (error) throw error;
+                if (!data || data.length === 0) {
+                    const zeroRowError = new Error('Записът не беше изтрит от базата данни (0 засегнати реда).');
+                    logError(
+                        'deleteExpense:zeroRows',
+                        zeroRowError,
+                        { entryId: id, userId },
+                        'error'
+                    );
+                    throw zeroRowError;
+                }
             }, 'deleteExpense');
+
+            return { ok: true };
         } catch (err) {
             const message = extractErrorMessage(err);
-            logError('deleteExpense', err, { entryId: id });
-            // 2. Roll back state on failure
-            set({
-                expenseEntries: previousEntries,
-                error: message,
+            logError('deleteExpense', err, { entryId: id, userId });
+            // 2. Targeted rollback: restore only the deleted record
+            set((state) => {
+                const exists = state.expenseEntries.some((e) => e.id === id);
+                const restored = exists ? state.expenseEntries : [...state.expenseEntries, target];
+                return {
+                    expenseEntries: restored.sort((a, b) => a.date.localeCompare(b.date)),
+                    error: message,
+                };
             });
+            return { ok: false, error: message };
         }
     },
 
@@ -805,6 +1051,7 @@ export const useFinancialStore = create<FinancialStore>()((set, get) => ({
     },
 
     clearStoreCache: (): void => {
+        deletedTempIds.clear();
         if (typeof window !== 'undefined') {
             try {
                 localStorage.removeItem('finance-tracker-store-cache');

@@ -5,6 +5,25 @@ All notable changes to the Finance Tracker project will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 
+## [2026-12-21]
+
+### Fixed
+- **Lost Edits on Refresh & Silent 0-Row Writes (`src/store/transactionStore.ts`, `src/components/transactions/EditTransactionModal.tsx`, `src/types/index.ts`)**:
+  - Added `!userId` guards, `.select('id')` affected-row verification, and explicit `zeroRows` error logging to `updateIncome`, `updateExpense`, `deleteIncome`, and `deleteExpense` (plus `.eq('user_id', userId)` and `isMockTestUser` guards on deletes).
+  - Replaced whole-array snapshot rollback with targeted per-ID rollback so failed mutations never clobber concurrent edits.
+  - Returned explicit `MutationResult` (`{ ok, error? }`) from store mutations so `EditTransactionModal` never relies on race-prone global `store.error`.
+  - Fixed `fetchTransactions` + `addIncome`/`addExpense` race by tracking explicitly deleted `temp_*` IDs in `deletedTempIds`, preventing spurious compensating `DELETE` calls against newly inserted rows.
+  - Awaited follow-up `update`/`delete` inside `addIncome`/`addExpense` with `withJwtRetry`, `.eq('user_id', userId)`, `.select('id')`, and `logError`; coerced `amount: Number(row.amount)` and `description ?? ''` on insert responses.
+  - Preserved `isWithKami` when editing income records in `EditTransactionModal`.
+- **Auth & Error Logging Hardening (`src/components/auth/AuthProvider.tsx`, `src/lib/errorLogger.ts`, `src/app/api/log-error/route.ts`)**:
+  - Synced `setUserId` in `AuthProvider.onAuthStateChange` on session user changes and removed raw `{ email }` from `logError` call sites.
+  - Made `sanitizeMetadata` recursive and redacted `updates`, `payload`, `amount`, and `description`; stopped passing raw `updates` objects from `transactionStore.ts`.
+  - Checked `!res.ok` on the `/api/log-error` fallback fetch in `persistToSupabase`, sanitized metadata server-side, and logged an explicit server warning when `SUPABASE_SERVICE_ROLE_KEY` is absent.
+- **Missing Live `UPDATE` RLS Policies (`supabase/migrations/20261221221200_add_update_rls_policies.sql`)**:
+  - Root cause of lost edits confirmed in live Supabase: `income_entries` and `expense_entries` had `SELECT`/`INSERT`/`DELETE` policies only, causing every `UPDATE` to silently affect 0 rows with `error = null`. Added an idempotent migration creating `FOR UPDATE` policies (`auth.uid() = user_id`, `TO authenticated`).
+- **Project Guardrail (`AGENTS.md` §3.9)**:
+  - Codified mandatory rule prohibiting silent data-mutation failures: every `INSERT`/`UPDATE`/`DELETE` must verify affected rows, guard `!userId`, log failures via `logError` (PII-free), roll back on error, and return explicit `{ ok: false, error }` (`MutationResult`).
+
 ## [2026-11-07]
 
 ### Changed

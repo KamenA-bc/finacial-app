@@ -1,17 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { sanitizeMetadata } from '@/lib/errorLogger';
 
 /**
  * Server-side API endpoint for ingesting client and application error logs.
- * Caps payload size to prevent storage DoS and supports server-side credentials.
+ * Caps payload size to prevent storage DoS and requires server-side credentials.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
     try {
         const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-        const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        const key = serviceRoleKey || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
         if (!url || !key) {
             return NextResponse.json({ error: 'Supabase credentials not configured' }, { status: 500 });
+        }
+
+        if (!serviceRoleKey) {
+            console.error(
+                '[API /api/log-error] SUPABASE_SERVICE_ROLE_KEY is missing; falling back to anon key (may be rejected by error_logs RLS).'
+            );
         }
 
         const body = await request.json();
@@ -21,14 +29,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             return NextResponse.json({ error: 'Missing required fields: action and message' }, { status: 400 });
         }
 
-        // Cap metadata size to max 2KB to prevent payload flooding
+        // Sanitize and cap metadata size to max 2KB to prevent PII leaks and payload flooding
         let safeMetadata: Record<string, unknown> = {};
-        if (typeof metadata === 'object' && metadata !== null) {
+        if (typeof metadata === 'object' && metadata !== null && !Array.isArray(metadata)) {
             try {
-                const serialized = JSON.stringify(metadata);
+                const sanitized = sanitizeMetadata(metadata as Record<string, unknown>);
+                const serialized = JSON.stringify(sanitized);
                 safeMetadata = serialized.length > 2048
                     ? { truncated: true, preview: serialized.slice(0, 2000) }
-                    : metadata;
+                    : sanitized;
             } catch {
                 safeMetadata = { serializationError: true };
             }

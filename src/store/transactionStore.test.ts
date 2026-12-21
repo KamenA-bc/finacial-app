@@ -13,13 +13,18 @@ vi.mock('@/lib/errorLogger', () => ({
     extractErrorMessage: vi.fn((err: unknown) => (err instanceof Error ? err.message : String(err))),
 }));
 
+import { logError } from '@/lib/errorLogger';
+
 // Mock Supabase client
-const mockDelete = vi.fn();
+const mockDeleteSelect = vi.fn(() => Promise.resolve({ data: [{ id: 'deleted-id' }], error: null }));
+const mockDeleteEqUser = vi.fn(() => ({ select: mockDeleteSelect }));
+const mockDelete = vi.fn(() => ({ eq: mockDeleteEqUser }));
 const mockSingle = vi.fn();
 const mockOrder = vi.fn(() => Promise.resolve({ data: [] as Record<string, unknown>[], error: null }));
 const mockLte = vi.fn(() => ({ order: mockOrder }));
 const mockGte = vi.fn(() => ({ lte: mockLte }));
-const mockUpdateEqUser = vi.fn(() => Promise.resolve({ error: null }));
+const mockUpdateSelect = vi.fn(() => Promise.resolve({ data: [{ id: 'updated-id' }], error: null }));
+const mockUpdateEqUser = vi.fn(() => ({ select: mockUpdateSelect }));
 const mockUpdateEqId = vi.fn(() => ({ eq: mockUpdateEqUser }));
 const mockUpdate = vi.fn(() => ({ eq: mockUpdateEqId }));
 
@@ -49,7 +54,11 @@ vi.mock('@/lib/supabase', () => ({
 describe('transactionStore - Optimistic Updates & Reliability', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mockUpdateEqUser.mockReset().mockResolvedValue({ error: null });
+        mockDeleteSelect.mockReset().mockResolvedValue({ data: [{ id: 'deleted-id' }], error: null });
+        mockDeleteEqUser.mockReset().mockReturnValue({ select: mockDeleteSelect });
+        mockDelete.mockReset().mockReturnValue({ eq: mockDeleteEqUser });
+        mockUpdateSelect.mockReset().mockResolvedValue({ data: [{ id: 'updated-id' }], error: null });
+        mockUpdateEqUser.mockReset().mockReturnValue({ select: mockUpdateSelect });
         mockUpdateEqId.mockReset().mockReturnValue({ eq: mockUpdateEqUser });
         mockUpdate.mockReset().mockReturnValue({ eq: mockUpdateEqId });
         useFinancialStore.setState({
@@ -188,7 +197,7 @@ describe('transactionStore - Optimistic Updates & Reliability', () => {
                 ],
             });
 
-            mockDelete.mockResolvedValueOnce({ error: null });
+            mockDeleteSelect.mockResolvedValueOnce({ data: [{ id: 'inc-1' }], error: null });
 
             const deletePromise = useFinancialStore.getState().deleteIncome('inc-1');
 
@@ -196,7 +205,8 @@ describe('transactionStore - Optimistic Updates & Reliability', () => {
             expect(useFinancialStore.getState().incomeEntries).toHaveLength(1);
             expect(useFinancialStore.getState().incomeEntries[0].id).toBe('inc-2');
 
-            await deletePromise;
+            const res = await deletePromise;
+            expect(res.ok).toBe(true);
             expect(useFinancialStore.getState().incomeEntries).toHaveLength(1);
         });
 
@@ -206,9 +216,10 @@ describe('transactionStore - Optimistic Updates & Reliability', () => {
             ];
             useFinancialStore.setState({ incomeEntries: initialList });
 
-            mockDelete.mockRejectedValueOnce(new Error('Server 500 error'));
+            mockDeleteSelect.mockRejectedValueOnce(new Error('Server 500 error'));
 
-            await useFinancialStore.getState().deleteIncome('inc-1');
+            const res = await useFinancialStore.getState().deleteIncome('inc-1');
+            expect(res.ok).toBe(false);
 
             // Rolled back to initial list
             expect(useFinancialStore.getState().incomeEntries).toHaveLength(1);
@@ -231,13 +242,213 @@ describe('transactionStore - Optimistic Updates & Reliability', () => {
             ];
             useFinancialStore.setState({ expenseEntries: initialExpenses });
 
-            mockDelete.mockRejectedValueOnce(new Error('Foreign key violation'));
+            mockDeleteSelect.mockRejectedValueOnce(new Error('Foreign key violation'));
 
-            await useFinancialStore.getState().deleteExpense('exp-1');
+            const res = await useFinancialStore.getState().deleteExpense('exp-1');
+            expect(res.ok).toBe(false);
 
             expect(useFinancialStore.getState().expenseEntries).toHaveLength(1);
             expect(useFinancialStore.getState().expenseEntries[0].id).toBe('exp-1');
             expect(useFinancialStore.getState().error).toBe('Foreign key violation');
+        });
+
+        it('rolls back, logs error, and returns ok:false when deleteIncome affects 0 rows', async () => {
+            useFinancialStore.setState({
+                incomeEntries: [
+                    { id: 'inc-1', date: '2026-03-09', amount: 100, description: 'Salary', isWorkIncome: true, isWithKami: false },
+                ],
+                userId: 'test-user-123',
+            });
+
+            mockDeleteSelect.mockResolvedValueOnce({ data: [], error: null });
+
+            const res = await useFinancialStore.getState().deleteIncome('inc-1');
+
+            expect(res.ok).toBe(false);
+            expect(useFinancialStore.getState().incomeEntries).toHaveLength(1);
+            expect(useFinancialStore.getState().incomeEntries[0].id).toBe('inc-1');
+            expect(logError).toHaveBeenCalledWith(
+                'deleteIncome:zeroRows',
+                expect.any(Error),
+                expect.objectContaining({ entryId: 'inc-1', userId: 'test-user-123' }),
+                'error'
+            );
+        });
+
+        it('rolls back, logs error, and returns ok:false when deleteExpense affects 0 rows', async () => {
+            useFinancialStore.setState({
+                expenseEntries: [
+                    {
+                        id: 'exp-1',
+                        date: '2026-03-09',
+                        amount: 30,
+                        description: 'Supermarket',
+                        category: 'Магазини (Храна/Вода)' as const,
+                        isWorkExpense: false,
+                        isWithKami: false,
+                        isWithOthers: false,
+                    },
+                ],
+                userId: 'test-user-123',
+            });
+
+            mockDeleteSelect.mockResolvedValueOnce({ data: [], error: null });
+
+            const res = await useFinancialStore.getState().deleteExpense('exp-1');
+
+            expect(res.ok).toBe(false);
+            expect(useFinancialStore.getState().expenseEntries).toHaveLength(1);
+            expect(useFinancialStore.getState().expenseEntries[0].id).toBe('exp-1');
+            expect(logError).toHaveBeenCalledWith(
+                'deleteExpense:zeroRows',
+                expect.any(Error),
+                expect.objectContaining({ entryId: 'exp-1', userId: 'test-user-123' }),
+                'error'
+            );
+        });
+
+        it('awaits compensating delete only when user explicitly deleted a temp entry while insert was in flight', async () => {
+            let resolveInsert!: (val: unknown) => void;
+            mockSingle.mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveInsert = resolve;
+                    })
+            );
+
+            const addPromise = useFinancialStore.getState().addIncome({
+                date: '2026-03-09',
+                amount: 75,
+                description: 'In-flight income',
+                isWorkIncome: false,
+                isWithKami: false,
+            });
+
+            const tempId = useFinancialStore.getState().incomeEntries[0].id;
+            expect(tempId).toMatch(/^temp_inc_/);
+
+            await useFinancialStore.getState().deleteIncome(tempId);
+            expect(useFinancialStore.getState().incomeEntries).toHaveLength(0);
+
+            mockDeleteSelect.mockResolvedValueOnce({ data: [{ id: 'srv-inc-1' }], error: null });
+            resolveInsert({
+                data: {
+                    id: 'srv-inc-1',
+                    date: '2026-03-09',
+                    amount: 75,
+                    description: 'In-flight income',
+                    is_work_income: false,
+                    is_with_kami: false,
+                },
+                error: null,
+            });
+
+            await addPromise;
+
+            expect(mockDelete).toHaveBeenCalledWith('id', 'srv-inc-1');
+            expect(mockDeleteEqUser).toHaveBeenCalledWith('user_id', 'test-user-123');
+        });
+
+        it('does NOT delete newly inserted row when temp entry was removed without user delete (fetch dedup race)', async () => {
+            let resolveInsert!: (val: unknown) => void;
+            mockSingle.mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveInsert = resolve;
+                    })
+            );
+
+            const addPromise = useFinancialStore.getState().addIncome({
+                date: '2026-03-09',
+                amount: 75,
+                description: 'Race income',
+                isWorkIncome: false,
+                isWithKami: false,
+            });
+
+            // Simulate fetchTransactions deduplicating temp_* entry without user deleting it
+            useFinancialStore.setState({
+                incomeEntries: [
+                    {
+                        id: 'srv-inc-race',
+                        date: '2026-03-09',
+                        amount: 75,
+                        description: 'Race income',
+                        isWorkIncome: false,
+                        isWithKami: false,
+                    },
+                ],
+            });
+
+            resolveInsert({
+                data: {
+                    id: 'srv-inc-race',
+                    date: '2026-03-09',
+                    amount: 75,
+                    description: 'Race income',
+                    is_work_income: false,
+                    is_with_kami: false,
+                },
+                error: null,
+            });
+
+            await addPromise;
+
+            expect(mockDelete).not.toHaveBeenCalled();
+            expect(useFinancialStore.getState().incomeEntries).toHaveLength(1);
+            expect(useFinancialStore.getState().incomeEntries[0].id).toBe('srv-inc-race');
+        });
+
+        it('awaits follow-up update when temp entry is edited while insert is in flight, and reverts on failure', async () => {
+            let resolveInsert!: (val: unknown) => void;
+            mockSingle.mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveInsert = resolve;
+                    })
+            );
+
+            const addPromise = useFinancialStore.getState().addIncome({
+                date: '2026-03-09',
+                amount: 100,
+                description: 'Original',
+                isWorkIncome: false,
+                isWithKami: false,
+            });
+
+            const tempId = useFinancialStore.getState().incomeEntries[0].id;
+            await useFinancialStore.getState().updateIncome(tempId, { amount: 150, description: 'Edited in flight' });
+
+            // Simulate follow-up update failing with 0 rows affected
+            mockUpdateSelect.mockResolvedValueOnce({ data: [], error: null });
+            resolveInsert({
+                data: {
+                    id: 'srv-inc-edited',
+                    date: '2026-03-09',
+                    amount: 100,
+                    description: 'Original',
+                    is_work_income: false,
+                    is_with_kami: false,
+                },
+                error: null,
+            });
+
+            await addPromise;
+
+            expect(mockUpdate).toHaveBeenCalledWith(
+                expect.objectContaining({ amount: 150, description: 'Edited in flight' })
+            );
+            expect(logError).toHaveBeenCalledWith(
+                'addIncome:followUpUpdate',
+                expect.any(Error),
+                expect.objectContaining({ entryId: 'srv-inc-edited', userId: 'test-user-123' })
+            );
+            // Store rolls back to the actual server row so UI never lies about DB state
+            expect(useFinancialStore.getState().incomeEntries[0]).toMatchObject({
+                id: 'srv-inc-edited',
+                amount: 100,
+                description: 'Original',
+            });
         });
     });
 
@@ -281,18 +492,70 @@ describe('transactionStore - Optimistic Updates & Reliability', () => {
             ];
             useFinancialStore.setState({ incomeEntries: initialIncome, userId: 'test-user-123' });
 
-            mockUpdateEqUser.mockRejectedValueOnce(new Error('Network connection dropped'));
+            mockUpdateSelect.mockRejectedValueOnce(new Error('Network connection dropped'));
 
-            await useFinancialStore.getState().updateIncome('inc-1', {
+            const res = await useFinancialStore.getState().updateIncome('inc-1', {
                 amount: 200,
                 description: 'New Description',
             });
 
+            expect(res.ok).toBe(false);
             // Rolled back
             const finalEntries = useFinancialStore.getState().incomeEntries;
             expect(finalEntries[0].amount).toBe(100);
             expect(finalEntries[0].description).toBe('Old Description');
             expect(useFinancialStore.getState().error).toBe('Network connection dropped');
+            // Verify raw updates (amounts/descriptions) are NOT logged
+            expect(logError).toHaveBeenCalledWith(
+                'updateIncome',
+                expect.any(Error),
+                expect.objectContaining({
+                    entryId: 'inc-1',
+                    userId: 'test-user-123',
+                    changedFields: ['amount', 'description'],
+                })
+            );
+            expect(vi.mocked(logError).mock.calls[0][2]).not.toHaveProperty('updates');
+        });
+
+        it('rolls back, logs error, and returns ok:false when updateIncome affects 0 rows', async () => {
+            const initialIncome = [
+                { id: 'inc-1', date: '2026-03-09', amount: 100, description: 'Old', isWorkIncome: false, isWithKami: false },
+            ];
+            useFinancialStore.setState({ incomeEntries: initialIncome, userId: 'test-user-123' });
+
+            mockUpdateSelect.mockResolvedValueOnce({ data: [], error: null });
+
+            const res = await useFinancialStore.getState().updateIncome('inc-1', { amount: 250 });
+
+            expect(res.ok).toBe(false);
+            expect(useFinancialStore.getState().incomeEntries[0].amount).toBe(100);
+            expect(useFinancialStore.getState().error).toContain('0 засегнати реда');
+            expect(logError).toHaveBeenCalledWith(
+                'updateIncome:zeroRows',
+                expect.any(Error),
+                expect.objectContaining({ entryId: 'inc-1', userId: 'test-user-123' }),
+                'error'
+            );
+        });
+
+        it('guards against null userId in updateIncome without calling Supabase', async () => {
+            const initialIncome = [
+                { id: 'inc-1', date: '2026-03-09', amount: 100, description: 'Old', isWorkIncome: false, isWithKami: false },
+            ];
+            useFinancialStore.setState({ incomeEntries: initialIncome, userId: null });
+
+            const res = await useFinancialStore.getState().updateIncome('inc-1', { amount: 250 });
+
+            expect(res.ok).toBe(false);
+            expect(mockUpdate).not.toHaveBeenCalled();
+            expect(useFinancialStore.getState().incomeEntries[0].amount).toBe(100);
+            expect(logError).toHaveBeenCalledWith(
+                'updateIncome:unauthorized',
+                expect.any(Error),
+                expect.objectContaining({ entryId: 'inc-1', changedFields: ['amount'] }),
+                'warning'
+            );
         });
 
         it('skips Supabase call for temp ID or mock test user', async () => {
@@ -381,18 +644,107 @@ describe('transactionStore - Optimistic Updates & Reliability', () => {
             ];
             useFinancialStore.setState({ expenseEntries: initialExpenses, userId: 'test-user-123' });
 
-            mockUpdateEqUser.mockRejectedValueOnce(new Error('Supabase database error'));
+            mockUpdateSelect.mockRejectedValueOnce(new Error('Supabase database error'));
 
-            await useFinancialStore.getState().updateExpense('exp-1', {
+            const res = await useFinancialStore.getState().updateExpense('exp-1', {
                 amount: 99,
                 category: 'Shopping',
             });
 
+            expect(res.ok).toBe(false);
             // Rolled back to initial
             const finalEntries = useFinancialStore.getState().expenseEntries;
             expect(finalEntries[0].amount).toBe(30);
             expect(finalEntries[0].category).toBe('Магазини (Храна/Вода)');
             expect(useFinancialStore.getState().error).toBe('Supabase database error');
+        });
+
+        it('rolls back, logs error, and returns ok:false when updateExpense affects 0 rows', async () => {
+            const initialExpenses = [
+                {
+                    id: 'exp-1',
+                    date: '2026-03-09',
+                    amount: 30,
+                    description: 'Supermarket',
+                    category: 'Магазини (Храна/Вода)' as const,
+                    isWorkExpense: false,
+                    isWithKami: false,
+                    isWithOthers: false,
+                },
+            ];
+            useFinancialStore.setState({ expenseEntries: initialExpenses, userId: 'test-user-123' });
+
+            mockUpdateSelect.mockResolvedValueOnce({ data: [], error: null });
+
+            const res = await useFinancialStore.getState().updateExpense('exp-1', { amount: 99 });
+
+            expect(res.ok).toBe(false);
+            expect(useFinancialStore.getState().expenseEntries[0].amount).toBe(30);
+            expect(useFinancialStore.getState().error).toContain('0 засегнати реда');
+            expect(logError).toHaveBeenCalledWith(
+                'updateExpense:zeroRows',
+                expect.any(Error),
+                expect.objectContaining({ entryId: 'exp-1', userId: 'test-user-123' }),
+                'error'
+            );
+        });
+
+        it('guards against null userId in updateExpense without calling Supabase', async () => {
+            const initialExpenses = [
+                {
+                    id: 'exp-1',
+                    date: '2026-03-09',
+                    amount: 30,
+                    description: 'Supermarket',
+                    category: 'Магазини (Храна/Вода)' as const,
+                    isWorkExpense: false,
+                    isWithKami: false,
+                    isWithOthers: false,
+                },
+            ];
+            useFinancialStore.setState({ expenseEntries: initialExpenses, userId: null });
+
+            const res = await useFinancialStore.getState().updateExpense('exp-1', { amount: 99 });
+
+            expect(res.ok).toBe(false);
+            expect(mockUpdate).not.toHaveBeenCalled();
+            expect(useFinancialStore.getState().expenseEntries[0].amount).toBe(30);
+            expect(logError).toHaveBeenCalledWith(
+                'updateExpense:unauthorized',
+                expect.any(Error),
+                expect.objectContaining({ entryId: 'exp-1', changedFields: ['amount'] }),
+                'warning'
+            );
+        });
+
+        it('coerces string NUMERIC amount from Supabase on addExpense so no spurious update fires', async () => {
+            mockSingle.mockResolvedValueOnce({
+                data: {
+                    id: 'real-exp-uuid',
+                    date: '2026-03-09',
+                    amount: '50.00',
+                    description: 'Groceries',
+                    category: 'Магазини (Храна/Вода)',
+                    is_work_expense: false,
+                    is_with_kami: false,
+                    is_with_others: false,
+                },
+                error: null,
+            });
+
+            await useFinancialStore.getState().addExpense({
+                date: '2026-03-09',
+                amount: 50,
+                description: 'Groceries',
+                category: 'Магазини (Храна/Вода)',
+                isWorkExpense: false,
+                isWithKami: false,
+                isWithOthers: false,
+            });
+
+            expect(mockUpdate).not.toHaveBeenCalled();
+            expect(useFinancialStore.getState().expenseEntries[0].amount).toBe(50);
+            expect(typeof useFinancialStore.getState().expenseEntries[0].amount).toBe('number');
         });
 
         it('logs warning and does not alter store if expense not found', async () => {

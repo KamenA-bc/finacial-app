@@ -72,7 +72,8 @@ export const AuthProvider = ({
         const {
             data: { subscription },
         } = supabase.auth.onAuthStateChange((event, session) => {
-            setUser(session?.user ?? null);
+            const nextUser = session?.user ?? null;
+            setUser(nextUser);
             setLoading(false);
 
             if (event === 'SIGNED_OUT') {
@@ -80,6 +81,12 @@ export const AuthProvider = ({
                     useFinancialStore.getState().clearStoreCache();
                 } catch (err) {
                     logError('AuthProvider:onAuthStateChange:clearStoreCache', err, {}, 'warning');
+                }
+            } else if (nextUser) {
+                try {
+                    useFinancialStore.getState().setUserId(nextUser.id);
+                } catch (err) {
+                    logError('AuthProvider:onAuthStateChange:setUserId', err, {}, 'warning');
                 }
             }
         });
@@ -118,12 +125,12 @@ export const AuthProvider = ({
         try {
             const { error } = await supabase.auth.signUp({ email, password });
             if (error) {
-                logError('AuthProvider:signUp', error, { email }, 'warning');
+                logError('AuthProvider:signUp', error, {}, 'warning');
                 return { error: error.message };
             }
             return { error: null };
         } catch (err) {
-            logError('AuthProvider:signUp', err, { email }, 'warning');
+            logError('AuthProvider:signUp', err, {}, 'warning');
             return { error: extractErrorMessage(err) };
         }
     }, []);
@@ -138,12 +145,12 @@ export const AuthProvider = ({
                 password,
             });
             if (error) {
-                logError('AuthProvider:signIn', error, { email }, 'warning');
+                logError('AuthProvider:signIn', error, {}, 'warning');
                 return { error: error.message };
             }
             return { error: null };
         } catch (err) {
-            logError('AuthProvider:signIn', err, { email }, 'warning');
+            logError('AuthProvider:signIn', err, {}, 'warning');
             return { error: extractErrorMessage(err) };
         }
     }, []);
@@ -171,12 +178,12 @@ export const AuthProvider = ({
                 redirectTo: `${window.location.origin}/update-password`,
             });
             if (error) {
-                logError('AuthProvider:resetPassword', error, { email }, 'warning');
+                logError('AuthProvider:resetPassword', error, {}, 'warning');
                 return { error: error.message };
             }
             return { error: null };
         } catch (err: unknown) {
-            logError('AuthProvider:resetPassword', err, { email }, 'warning');
+            logError('AuthProvider:resetPassword', err, {}, 'warning');
             const msg = extractErrorMessage(err);
             return { error: msg || 'Failed to initialize password reset' };
         }

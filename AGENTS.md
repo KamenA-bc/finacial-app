@@ -48,6 +48,7 @@ Install runs `prepare`, which sets `core.hooksPath` to `.githooks/` (pre-commit 
 6. **Migrations:** any schema or type change ships an incremental file `supabase/migrations/YYYYMMDDHHMMSS_<name>.sql` with a composite index on `(user_id, date)` and RLS (`auth.uid() = user_id`) for every new table.
 7. **Light theme:** explicit light tokens only (`text-stone-900`, `bg-stone-100`…). `@variant dark (&:where(.dark, .dark *));` in `globals.css` is a deliberate safety net that remaps `dark:` to a class that is never set. Do not remove it and do not use `dark:`.
 8. **Touch feedback:** all pressable elements get `transition-transform duration-150 active:scale-[0.97]`.
+9. **Never fail silently on data mutations:** Every `INSERT`/`UPDATE`/`DELETE` must guard against missing `userId`, scope writes with `.eq('user_id', userId)`, verify affected row counts (e.g., `.select('id')` — PostgREST returns `{ error: null }` on 0-row RLS denials), log every failure through `logError` with PII-free metadata (IDs and changed field names only, never amounts/descriptions/emails), perform targeted rollback on failure, and return explicit `{ ok: false, error }` (`MutationResult`) instead of relying on global `store.error`. Never swallow Supabase promises with `.then(null, () => {})`.
 
 ## 4. Security & Data
 

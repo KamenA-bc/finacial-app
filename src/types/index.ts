@@ -79,6 +79,12 @@ export interface TransactionFilters {
   readonly isShared: boolean;
 }
 
+/** Result returned by store mutations so callers never rely solely on global `error`. */
+export interface MutationResult {
+  readonly ok: boolean;
+  readonly error?: string;
+}
+
 /** Shape of the centralized Zustand store. */
 export interface FinancialStore {
   incomeEntries: IncomeEntry[];
@@ -101,10 +107,10 @@ export interface FinancialStore {
   fetchTransactions: (userId: string, targetYear?: number) => Promise<void>;
   addIncome: (entry: Omit<IncomeEntry, 'id'>) => Promise<void>;
   addExpense: (entry: Omit<ExpenseEntry, 'id'>) => Promise<void>;
-  updateIncome: (id: string, updates: UpdateIncomeInput) => Promise<void>;
-  updateExpense: (id: string, updates: UpdateExpenseInput) => Promise<void>;
-  deleteIncome: (id: string) => Promise<void>;
-  deleteExpense: (id: string) => Promise<void>;
+  updateIncome: (id: string, updates: UpdateIncomeInput) => Promise<MutationResult>;
+  updateExpense: (id: string, updates: UpdateExpenseInput) => Promise<MutationResult>;
+  deleteIncome: (id: string) => Promise<MutationResult>;
+  deleteExpense: (id: string) => Promise<MutationResult>;
   setSelectedDate: (date: string) => void;
   setTransactionFilters: (updates: Partial<TransactionFilters>) => void;
   toggleCategoryFilter: (category: ExpenseCategory | 'Останали', scope?: FilterScope) => void;
