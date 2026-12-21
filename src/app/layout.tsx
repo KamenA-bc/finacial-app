@@ -5,6 +5,7 @@ import { AuthProvider } from '@/components/auth/AuthProvider';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { WebVitals } from '@/components/telemetry/WebVitals';
 import { GlobalErrorListener } from '@/components/telemetry/GlobalErrorListener';
+import { Snowfall } from '@/components/ui/Snowfall';
 
 const inter = Inter({
   subsets: ['cyrillic', 'latin'],
@@ -34,6 +35,7 @@ export default function RootLayout({
     <html lang="bg" className={inter.variable}>
       <body className="antialiased font-sans">
         <GlobalErrorListener />
+        <Snowfall />
         <AuthProvider>{children}</AuthProvider>
         <WebVitals />
         <SpeedInsights />

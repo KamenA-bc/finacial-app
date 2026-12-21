@@ -51,7 +51,7 @@ finacial-app/
 │   │   ├── statistics/               # OverviewCards, RecordHighlights, SpendingHabits,
 │   │   │                             # IncomeBreakdown, MonthlyTrendsChart, FunFacts, StatisticsSkeleton
 │   │   ├── telemetry/                # GlobalErrorListener, WebVitals
-│   │   └── ui/                       # AppIcon (+IconSquircle), DateNavigator, ExportDropdown, StatDisplay,
+│   │   └── ui/                       # AppIcon (+IconSquircle), DateNavigator, ExportDropdown, Snowfall, StatDisplay,
 │   │                                 # StatusNotification, Tooltip, ErrorBoundary
 │   ├── hooks/                        # useFinancialData, useHistoryData, useStatisticsData, useBodyScrollLock
 │   ├── store/                        # transactionStore (data), toastStore (notifications)

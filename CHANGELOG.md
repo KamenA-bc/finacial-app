@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [2026-12-21]
 
+### Added
+- **Seasonal Christmas Snowfall Overlay (`src/components/ui/Snowfall.tsx`, `src/app/layout.tsx`)**:
+  - Added a non-interactive (`pointer-events-none`, `aria-hidden="true"`) single-`<canvas>` snowfall overlay layered at `z-[5]` (above page surface, below sticky `backdrop-blur` header `z-10`, filter popover `z-40`, and all modals/tooltips/toasts `z-50`).
+  - Auto-gated to local calendar dates Dec 1 – Jan 7 (`isChristmasSeason`), with light-mode tuned icy/slate snowflake tints, capped DPR (`<= 2`), adaptive particle counts (32 on phones to 68 on desktop), ~30fps frame throttling, `requestIdleCallback` deferred activation, `visibilitychange` pause/resume, `prefers-reduced-motion` support, and precomputed `fillStyle` + in-place flake recycling.
+
+### Security
+- **Next.js Security Patch (`package.json`, `package-lock.json`)**: Upgraded `next` and `eslint-config-next` from `16.4.0` to `16.4.6` to address autumn 2026 Next.js security advisories.
+
 ### Fixed
 - **Lost Edits on Refresh & Silent 0-Row Writes (`src/store/transactionStore.ts`, `src/components/transactions/EditTransactionModal.tsx`, `src/types/index.ts`)**:
   - Added `!userId` guards, `.select('id')` affected-row verification, and explicit `zeroRows` error logging to `updateIncome`, `updateExpense`, `deleteIncome`, and `deleteExpense` (plus `.eq('user_id', userId)` and `isMockTestUser` guards on deletes).
