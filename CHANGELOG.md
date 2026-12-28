@@ -5,6 +5,19 @@ All notable changes to the Finance Tracker project will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 
+## [2026-12-29]
+
+### Changed
+- **AI Harness Hardening & Graphify Indexing Cleanup**:
+  - Updated `.graphifyignore` to exclude configs, docs, changelogs, `*.test.ts(x)`, and `e2e/`, cutting noise from the code map (688 → 425 nodes, 41 → 27 communities) and refreshing `graphify-out/GRAPH_REPORT.md`.
+  - Tightened `eslint.config.mjs` with `--max-warnings=0` and errors banning Tailwind `dark:` classes in `src/`, silent promise swallowing (`.then(null, …)` / empty rejection handlers), and hardcoded `лв.`/`€` JSX text literals.
+  - Added `scripts/check-rls-migrations.mjs` (+ `node --test` suite) and wired `npm run check:rls` into `npm run validate` and CI.
+  - Hardened `.github/workflows/ci.yml` with an advisory (`continue-on-error: true`) `npm audit --omit=dev --audit-level=high` step, Python `3.12`, and normalized full-report `GRAPH_REPORT.md` drift diffing; added `.gitattributes` enforcing LF line endings.
+  - Synced `AGENTS.md`, `ARCHITECTURE.md`, `README.md`, and `skills-lock.json` (added local provenance for `emil-design-eng` and `web-design-guidelines`; noted trimmed `graphify/references/`).
+
+### Removed
+- **Self-Improvement Skill & Learning Ledger**: Deleted `.agents/rules/self-improvement.md`, `.agents/skills/self-improvement/**`, and `.learnings/**` (18 files), removed `!.learnings/**` from `.gitignore`, dropped `"self-improvement"` from `skills-lock.json`, and unlinked the parent workspace `.learnings` junction. (Prior learnings were already promoted into `AGENTS.md` §2.3–§2.4 and `src/store/transactionStore.ts` + tests.)
+
 ## [2026-12-21]
 
 ### Added

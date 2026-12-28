@@ -27,10 +27,11 @@ Environment variables (`.env.local`, never committed):
 | Command | What it does |
 |---|---|
 | `npm run dev` / `npm run dev:https` | Dev server (`dev:https` for camera/QR testing, needs `certificates/`) |
-| `npm run validate` | Lint + typecheck + unit tests (also runs on pre-commit) |
+| `npm run validate` | Lint (`--max-warnings=0`) + typecheck + unit tests + RLS check (also runs on pre-commit) |
+| `npm run check:rls` | Static validator for `supabase/migrations/*.sql` RLS policies and `user_id` indexes |
 | `npm run build` | Production build |
 | `npm run test:e2e` | Playwright (needs a real Supabase test project) |
-| `npm run graph:update` | Refresh `graphify-out/GRAPH_REPORT.md` (`pip install "graphifyy[sql]"`) |
+| `npm run graph:update` | Refresh `graphify-out/GRAPH_REPORT.md` (`pip install "graphifyy[sql]==0.9.61"`, Python 3.12+) |
 
 ## Database
 

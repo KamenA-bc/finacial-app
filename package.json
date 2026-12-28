@@ -10,12 +10,13 @@
     "dev:https": "next dev --experimental-https --experimental-https-key certificates/localhost.key --experimental-https-cert certificates/localhost.crt",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint --max-warnings=0",
     "test": "vitest run --reporter=dot",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "check:rls": "node scripts/check-rls-migrations.mjs",
     "graph:update": "python -m graphify update .",
-    "validate": "npm run lint && npx tsc --noEmit && npm run test",
+    "validate": "npm run lint && npx tsc --noEmit && npm run test && npm run check:rls",
     "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch(e){}\""
   },
   "dependencies": {

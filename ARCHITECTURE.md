@@ -63,11 +63,13 @@ finacial-app/
 │   │   ├── csvExport.ts, excelExport.ts, pdfExport.ts, expenseRowColors.ts
 │   │   └── qrDetector.ts, qrParser.ts
 │   └── types/index.ts                # IncomeEntry, ExpenseEntry, ExpenseCategory, FinancialStore…
-├── supabase/migrations/              # Incremental SQL (baseline, Home category, error_logs hardening)
+├── supabase/migrations/              # Incremental SQL (baseline, Home category, error_logs hardening, UPDATE RLS policies)
+├── scripts/check-rls-migrations.mjs  # Static RLS & user_id-index validator (+ .test.mjs)
 ├── e2e/                              # Playwright: auth, dashboard, export, navigation
 ├── .githooks/pre-commit              # Versioned hook (runs npm run validate); enabled by `prepare`
-├── .github/workflows/ci.yml          # validate+build job, graph-sync job
+├── .github/workflows/ci.yml          # validate+build+audit+rls job, normalized graph-sync job
 ├── .agents/skills/                   # Workspace skills (design, tailwind, react, supabase, graphify)
+├── .gitattributes                    # Enforce LF line endings across platforms
 ├── graphify-out/GRAPH_REPORT.md      # Tracked code map (other graph files are local-only)
 ├── AGENTS.md  ARCHITECTURE.md  CHANGELOG.md
 └── vercel.json                       # Cron schedule
@@ -91,7 +93,7 @@ finacial-app/
 ```
 
 1. **Supabase** stores `income_entries`, `expense_entries` (RLS by `user_id`) and `error_logs`.
-2. **`useFinancialStore`** actions: `setUserId`, `fetchTransactions(userId, year?)`, `addIncome/Expense`, `updateIncome/Expense`, `deleteIncome/Expense`, `setSelectedDate`, `clearStoreCache`. Mutations update the client cache and Supabase; every client call is wrapped in `withJwtRetry`. `selectedDate` always defaults to today on app load (not persisted in `localStorage`), and the store is cleared on sign-out via `clearStoreCache`.
+2. **`useFinancialStore`** actions: `setUserId`, `fetchTransactions(userId, year?)`, `addIncome/Expense`, `updateIncome/Expense`, `deleteIncome/Expense`, `setSelectedDate`, `clearStoreCache`. Mutations update the in-memory client cache and Supabase; every client call is wrapped in `withJwtRetry`. Zustand `persist` was removed — `selectedDate` always defaults to today on app load, and `clearStoreCache` resets memory and purges the legacy `finance-tracker-store-cache` `localStorage` key on sign-out.
 3. **Hooks** derive daily/monthly/annual stats from the store with `useMemo`; no extra API calls.
 4. **Errors** flow through `logError` (`lib/errorLogger.ts`) → `/api/log-error` → `error_logs`.
 
@@ -126,7 +128,7 @@ finacial-app/
 | `expense_entries` | as above + `category` (CHECK list, incl. `Home`), flags (`is_work_expense`, `is_with_kami`, `is_with_others`) | Indexes `(user_id, date)`, `(user_id, category)`; 4 RLS policies |
 | `error_logs` | `action`, `message`, `stack`, `severity` (`error`/`warning`/`info`), `metadata` JSON, `created_at` | Insert only for `authenticated` (anon insert dropped by hardening migration); select only for `service_role`; indexes on `created_at`, `action` |
 
-Migrations live in `supabase/migrations/` as `YYYYMMDDHHMMSS_<name>.sql` (baseline 20260919…, `Home` category 20260922…, error_logs hardening 20261013…).
+Migrations live in `supabase/migrations/` as `YYYYMMDDHHMMSS_<name>.sql` (baseline 20260919…, `Home` category 20260922…, `error_logs` hardening 20261013…, `UPDATE` RLS policies 20261221…).
 
 ---
 
@@ -149,6 +151,6 @@ Migrations live in `supabase/migrations/` as `YYYYMMDDHHMMSS_<name>.sql` (baseli
 
 ## Quality Gates
 
-- **Local:** `.githooks/pre-commit` → `npm run validate` (lint, `tsc --noEmit`, vitest).
-- **CI (`ci.yml`):** job `validate` (lint, tsc, vitest, `next build`, Node 22) and job `graph-sync` (rebuilds the graph and fails when `GRAPH_REPORT.md` structure is stale).
+- **Local:** `.githooks/pre-commit` → `npm run validate` (`eslint --max-warnings=0`, `tsc --noEmit`, vitest, `check:rls`).
+- **CI (`ci.yml`):** job `validate` (advisory `npm audit --omit=dev --audit-level=high`, `eslint --max-warnings=0`, tsc, `check-rls-migrations.test.mjs`, `check:rls`, vitest, `next build`, Node 22) and job `graph-sync` (Python 3.12, `graphifyy[sql]==0.9.61`, compares normalized `GRAPH_REPORT.md` after stripping date header and commit SHA).
 - **Not in CI:** Playwright e2e (requires a real Supabase project).

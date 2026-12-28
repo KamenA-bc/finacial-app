@@ -5,6 +5,8 @@ description: "Use for any question about a codebase, its architecture, file rela
 
 # /graphify
 
+> **Local repo note:** This skill folder is intentionally trimmed to `skill.md` + `README.md` (`references/*.md` referenced below were removed along with the upstream engine bundle). Use the installed CLI directly (`python -m graphify query|affected|explain|path|god-nodes` and `npm run graph:update`). See `README.md` in this folder.
+
 Turn any folder of files into a navigable knowledge graph with community detection, an honest audit trail, and three outputs: interactive HTML, GraphRAG-ready JSON, and a plain-language GRAPH_REPORT.md.
 
 ## Usage

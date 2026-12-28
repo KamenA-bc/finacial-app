@@ -1,7 +1,32 @@
-# Graphify ignore rules: exclude external skills, build artifacts, and test fixtures
+# Graphify ignore rules: exclude external skills, build artifacts, configs, docs, and tests
 .agents/
 .next/
 node_modules/
 certificates/
 test-results/
 graphify-out/
+
+# Configs, metadata, and CI/hooks (keep runtime code + SQL schema)
+package.json
+package-lock.json
+tsconfig.json
+skills-lock.json
+vercel.json
+eslint.config.mjs
+postcss.config.mjs
+playwright.config.ts
+vitest.config.mts
+next.config.ts
+.githooks/
+.github/
+
+# Documentation and changelog
+CHANGELOG.md
+README.md
+AGENTS.md
+ARCHITECTURE.md
+
+# Tests (colocated next to source; excluded to keep architecture graph focused)
+*.test.ts
+*.test.tsx
+e2e/
