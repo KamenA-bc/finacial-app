@@ -72,8 +72,8 @@ jobs:
 
       - name: Rebuild graph and compare normalized report
         run: |
-          # Strip the volatile date header and commit SHA so the check compares the full graph report structure.
-          normalize() { sed -E 's/^# Graph Report - (.*)  \([0-9-]+\)$/# Graph Report - \1/; s/^- Built from commit: .*/- Built from commit: <SHA>/' "$1"; }
+          # Strip the volatile folder name, date header, and commit SHA so the check compares full graph structure.
+          normalize() { sed -E 's/^# Graph Report - .*  \([0-9-]+\)$/# Graph Report - <REPO>/; s/^- Built from commit: .*/- Built from commit: <SHA>/' "$1"; }
           normalize graphify-out/GRAPH_REPORT.md > /tmp/graph_before.md
           python -m graphify update .
           normalize graphify-out/GRAPH_REPORT.md > /tmp/graph_after.md

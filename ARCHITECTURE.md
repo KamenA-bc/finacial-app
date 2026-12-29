@@ -25,7 +25,7 @@
 ## Directory Structure
 
 ```
-finacial-app/
+financial-app/
 ├── src/
 │   ├── proxy.ts                      # Auth gate (Next.js 16 proxy, replaces middleware)
 │   ├── app/

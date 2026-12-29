@@ -14,6 +14,6 @@ _No features queued yet. Use `.agents/skills/plan-feature/SKILL.md` to draft fea
 _None yet._
 
 ## Shared Gotchas ("Signs")
-- `finacial-app/` is the git root; root `.agents` is a symlink into it.
+- Workspace root (`financial-app/`) is the single git root (`.agents/` lives directly inside it).
 - Local Playwright runs against mocked `e2e-test-auth` cookie in `NODE_ENV !== 'production'`.
 - Live Supabase cross-user RLS tests (`e2e-live-db`) require manual post-morning sign-off unless test DB credentials are configured.

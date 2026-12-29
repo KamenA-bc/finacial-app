@@ -2,7 +2,7 @@
 
 > Re-injected verbatim into Planner, Reviewer, and Security Reviewer sessions so long runs stay aligned with the product vision. Keep under ~25 lines.
 
-- **Product:** Mobile-first Bulgarian personal finance tracker (`finacial-app`) built with Next.js 16, React 19, TypeScript strict, Tailwind v4, Zustand (in-memory only), and Supabase (PostgreSQL + RLS).
+- **Product:** Mobile-first Bulgarian personal finance tracker (`financial-app`) built with Next.js 16, React 19, TypeScript strict, Tailwind v4, Zustand (in-memory only), and Supabase (PostgreSQL + RLS).
 - **Primary User Experience:** Fast, calm, one-handed 360–430px phone UI first, scaling gracefully to desktop. Light theme only (`color-scheme: light`). Bulgarian (Cyrillic) copy and `bg-BG` formatting.
 - **Correctness Non-Negotiables:**
   - Currency switches automatically via `getCurrencySymbol(date)` (`лв.` before 2026, `€` from 2026).
