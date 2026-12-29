@@ -61,7 +61,7 @@ export default function RegisterPage(): React.ReactElement {
         'w-full px-3 py-2.5 pl-10 border border-stone-200 rounded-lg text-sm text-stone-800 placeholder-stone-400 focus:outline-none focus:border-stone-900 focus:ring-1 focus:ring-stone-900 transition-colors bg-white';
 
     return (
-        <div className="min-h-screen flex items-center justify-center px-4 bg-[#faf9f7]">
+        <div className="min-h-dvh pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] flex items-center justify-center px-4 bg-[#faf9f7]">
             <div className="w-full max-w-sm">
                 {/* Header */}
                 <div className="text-center mb-8">

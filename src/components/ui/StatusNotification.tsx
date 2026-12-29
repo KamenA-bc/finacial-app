@@ -72,7 +72,7 @@ export const StatusNotification = (): React.ReactElement | null => {
             aria-live="polite"
             onClick={handleDismiss}
             title="Кликнете за затваряне"
-            className={`fixed top-16 right-3 sm:top-18 sm:right-6 md:right-8 z-50 flex flex-col backdrop-blur-md shadow-md border rounded-lg sm:rounded-xl overflow-hidden cursor-pointer transition-colors select-none min-w-[170px] sm:min-w-[200px] ${containerClasses} ${
+            className={`fixed top-[calc(4rem+env(safe-area-inset-top))] right-[calc(0.75rem+env(safe-area-inset-right))] sm:top-[calc(4.5rem+env(safe-area-inset-top))] sm:right-[calc(1.5rem+env(safe-area-inset-right))] md:right-[calc(2rem+env(safe-area-inset-right))] z-50 flex flex-col backdrop-blur-md shadow-md border rounded-lg sm:rounded-xl overflow-hidden cursor-pointer transition-colors select-none min-w-[170px] sm:min-w-[200px] ${containerClasses} ${
                 isExiting ? 'animate-toast-out' : 'animate-toast-in'
             }`}
         >

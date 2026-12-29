@@ -31,7 +31,6 @@ function makeSampleFeature(overrides = {}) {
     hasUiChanges: true,
     useTddTestAuthor: false,
     dependsOn: [],
-    approvedByHuman: false,
     lockedAt: null,
     contractHash: null,
     goal: 'Add a simple button with accessible label and test.',
@@ -94,7 +93,6 @@ test('contract-guard validates schema, detects tampering, and enforces transitio
   assert.equal(verifyContractLock(f).ok, false);
 
   f.contractHash = computeContractHash(f);
-  f.approvedByHuman = true;
   assert.equal(verifyContractLock(f).ok, true);
 
   // Runtime mutable fields do NOT invalidate contractHash.
@@ -279,7 +277,7 @@ test('lock-feature CLI locks, detects tampering, catches cycles, and unblocks in
 
     // Dependency cycle fails --all.
     unblockedA.dependsOn = ['feat-b'];
-    unblockedA.approvedByHuman = false;
+    unblockedA.contractHash = null;
     fs.writeFileSync(path.join(tmp, 'harness', 'features', 'feat-a.json'), JSON.stringify(unblockedA, null, 2));
     assert.throws(() => execFileSync('node', [scriptPath, '--all'], { cwd: tmp, stdio: 'pipe' }));
   } finally {

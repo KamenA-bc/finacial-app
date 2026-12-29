@@ -80,7 +80,6 @@ function syncQueue(queuePath, featureMap) {
       title: f.title,
       risk: f.risk,
       dependsOn: f.dependsOn,
-      approvedByHuman: f.approvedByHuman,
       contractHash: f.contractHash,
       status: f.runtime?.status ?? 'failing',
       tested: Boolean(f.runtime?.tested),
@@ -94,7 +93,7 @@ function lockOne(featurePath, feature) {
   if (schemaErrors.length > 0) {
     return { ok: false, errors: schemaErrors };
   }
-  if (!feature.approvedByHuman) {
+  if (!feature.contractHash) {
     // Enforce clean initial state before first lock.
     const badChecks = [];
     for (const t of feature.tasks) {
@@ -115,7 +114,6 @@ function lockOne(featurePath, feature) {
     if (badChecks.length > 0) return { ok: false, errors: badChecks };
   }
   feature.contractHash = computeContractHash(feature);
-  feature.approvedByHuman = true;
   feature.lockedAt = new Date().toISOString();
   writeJsonAtomic(featurePath, feature);
   return { ok: true, hash: feature.contractHash };

@@ -35,10 +35,10 @@ export const DashboardLayout = ({
     ];
 
     return (
-        <div className="min-h-screen bg-[#faf9f7]">
+        <div className="min-h-dvh bg-[#faf9f7]">
             {/* Header */}
-            <header className="sticky top-0 z-10 bg-white/85 backdrop-blur-md border-b border-stone-200/70 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-                <div className="max-w-5xl mx-auto px-3 sm:px-6 h-14 flex items-center gap-2">
+            <header className="sticky top-0 z-10 pt-[env(safe-area-inset-top)] bg-[#faf9f7]/95 sm:bg-[#faf9f7]/85 sm:backdrop-blur-md border-b border-stone-200/70 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                <div className="max-w-5xl mx-auto pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] h-14 flex items-center gap-2">
                     {/* Logo */}
                     <div className="flex items-center justify-center w-7 h-7 rounded-[8px] bg-stone-900 shadow-xs flex-shrink-0">
                         <AppIcon icon={Wallet01Icon} size={14} className="text-white" />
@@ -91,7 +91,7 @@ export const DashboardLayout = ({
             <StatusNotification />
 
             {/* Page body */}
-            <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
+            <main className="max-w-5xl mx-auto pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]">
                 {children}
             </main>
         </div>

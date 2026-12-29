@@ -21,7 +21,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps): React.R
 
     return (
         <html lang="bg">
-            <body className="min-h-screen bg-[#faf9f7] flex items-center justify-center p-4 font-sans antialiased text-stone-900">
+            <body className="min-h-dvh bg-[#faf9f7] flex items-center justify-center px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] font-sans antialiased text-stone-900">
                 <div className="w-full max-w-sm bg-white rounded-2xl border border-stone-200/80 shadow-md p-6 text-center flex flex-col items-center">
                     <IconSquircle
                         size="lg"

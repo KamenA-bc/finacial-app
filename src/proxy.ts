@@ -105,9 +105,9 @@ export const config = {
         /*
          * Match all routes except:
          * - _next/static, _next/image (Next.js internals)
-         * - favicon.ico, images, etc.
          * - API routes (they handle their own auth)
+         * - Public PWA manifest & icons + static recap media assets
          */
-        '/((?!_next/static|_next/image|favicon.ico|api(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+        '/((?!_next/static(?:/|$)|_next/image(?:/|$)|api(?:/|$)|favicon\\.ico$|manifest\\.webmanifest$|apple-icon\\.png$|icon\\.png$|icons/[a-z0-9-]+\\.png$|recap/media/[a-z0-9-]+\\.(?:webp|png)$).*)',
     ],
 };

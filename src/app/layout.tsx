@@ -15,15 +15,25 @@ const inter = Inter({
 
 export const viewport: Viewport = {
   colorScheme: 'light',
-  themeColor: '#ffffff',
+  themeColor: '#faf9f7',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export const metadata: Metadata = {
   title: 'Finance Tracker – Персонално табло за приходи и разходи',
   description:
     'Персонален тракер за разходи и приходи. Добавяйте транзакции, разглеждайте разпределение по категории и следете дневната и месечната си печалба.',
+  applicationName: 'Finance Tracker',
+  appleWebApp: {
+    capable: true,
+    title: 'Финанси',
+    statusBarStyle: 'default',
+  },
+  formatDetection: {
+    telephone: false,
+  },
 };
 
 export default function RootLayout({

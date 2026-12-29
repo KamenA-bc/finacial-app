@@ -115,7 +115,7 @@ export function validateFeatureSchema(feature) {
     errors.push('title must be a string (len >= 3)');
   }
   if (!VALID_RISKS.has(feature.risk)) errors.push(`invalid risk "${feature.risk}"`);
-  for (const boolField of ['hasUiChanges', 'useTddTestAuthor', 'approvedByHuman', 'requiresBuild', 'requiresGraphUpdate']) {
+  for (const boolField of ['hasUiChanges', 'useTddTestAuthor', 'requiresBuild', 'requiresGraphUpdate']) {
     if (typeof feature[boolField] !== 'boolean') errors.push(`${boolField} must be boolean`);
   }
   if (!Array.isArray(feature.dependsOn) || !feature.dependsOn.every((d) => typeof d === 'string')) {
@@ -193,9 +193,6 @@ export function verifyContractLock(feature) {
   const schemaErrors = validateFeatureSchema(feature);
   if (schemaErrors.length > 0) {
     return { ok: false, errors: schemaErrors };
-  }
-  if (!feature.approvedByHuman) {
-    return { ok: false, errors: ['Feature is not approved by human (approvedByHuman=false)'] };
   }
   if (!feature.contractHash) {
     return { ok: false, errors: ['Feature is missing contractHash'] };

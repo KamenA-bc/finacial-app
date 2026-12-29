@@ -19,10 +19,12 @@ interface QrScannerModalProps {
     isOpen: boolean;
     onClose: () => void;
     onScanSuccess: (parsed: ParsedReceiptQr) => void;
+    /** When true (e.g. launched via /?scan=1 shortcut), wait for explicit click before calling getUserMedia. */
+    requireUserGesture?: boolean;
 }
 
 type ScannerTab = 'camera' | 'upload';
-type CameraState = 'initializing' | 'active' | 'error';
+type CameraState = 'ready' | 'initializing' | 'active' | 'error';
 
 const isMobileDevice = (): boolean => {
     if (typeof window === 'undefined') return false;
@@ -36,6 +38,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     isOpen,
     onClose,
     onScanSuccess,
+    requireUserGesture = false,
 }) => {
     useBodyScrollLock(isOpen);
     const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -48,9 +51,11 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     const scanLoopCallbackRef = useRef<() => void>(() => {});
 
     const [activeTab, setActiveTab] = useState<ScannerTab>(() =>
-        isMobileDevice() ? 'camera' : 'upload'
+        requireUserGesture ? 'camera' : isMobileDevice() ? 'camera' : 'upload'
     );
-    const [cameraState, setCameraState] = useState<CameraState>('initializing');
+    const [cameraState, setCameraState] = useState<CameraState>(() =>
+        requireUserGesture ? 'ready' : 'initializing'
+    );
     const [cameraError, setCameraError] = useState<string | null>(null);
     const [inlineError, setInlineError] = useState<string | null>(null);
     const [isProcessingImage, setIsProcessingImage] = useState(false);
@@ -62,12 +67,12 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     if (isOpen !== prevIsOpen) {
         setPrevIsOpen(isOpen);
         if (isOpen) {
-            setActiveTab(isMobile ? 'camera' : 'upload');
-            setCameraState('initializing');
+            setActiveTab(requireUserGesture ? 'camera' : isMobile ? 'camera' : 'upload');
+            setCameraState(requireUserGesture ? 'ready' : 'initializing');
             setCameraError(null);
             setInlineError(null);
         } else {
-            setCameraState('initializing');
+            setCameraState(requireUserGesture ? 'ready' : 'initializing');
             setInlineError(null);
             setCameraError(null);
             setIsDragOver(false);
@@ -306,7 +311,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         }
 
         let initTimer: NodeJS.Timeout | null = null;
-        if (isMobile) {
+        if (isMobile && !requireUserGesture) {
             initTimer = setTimeout(() => {
                 void startCamera();
             }, 0);
@@ -316,7 +321,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             if (initTimer) clearTimeout(initTimer);
             stopCamera();
         };
-    }, [isOpen, isMobile, startCamera, stopCamera]);
+    }, [isOpen, isMobile, requireUserGesture, startCamera, stopCamera]);
 
     // Keyboard controls: ESC to close, Ctrl+V to paste screenshot
     useEffect(() => {
@@ -484,6 +489,39 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                                         <AppIcon icon={Image01Icon} size={15} className="text-emerald-400" />
                                         <span>Избери от галерия</span>
                                     </button>
+                                </div>
+                            )}
+
+                            {/* Explicit Ready State (avoids unsolicited getUserMedia on /?scan=1 shortcut) */}
+                            {cameraState === 'ready' && (
+                                <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center z-10 bg-stone-950 animate-in fade-in duration-200 motion-reduce:transition-none motion-reduce:animate-none">
+                                    <div className="w-12 h-12 rounded-2xl bg-stone-900 border border-stone-800 flex items-center justify-center text-emerald-400 mb-3 shadow-inner">
+                                        <AppIcon icon={Camera01Icon} size={22} />
+                                    </div>
+                                    <p className="text-sm font-semibold text-stone-100 mb-1">
+                                        Готово за сканиране
+                                    </p>
+                                    <p className="text-[11px] text-stone-400 max-w-[230px] leading-relaxed mb-4">
+                                        Стартирайте камерата или изберете снимка на касова бележка.
+                                    </p>
+                                    <div className="flex flex-col gap-2 w-full max-w-[220px]">
+                                        <button
+                                            type="button"
+                                            onClick={() => void startCamera()}
+                                            className="min-h-[44px] w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:outline-none shadow-md cursor-pointer"
+                                        >
+                                            <AppIcon icon={Camera01Icon} size={15} />
+                                            <span>Стартирай камерата</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => fileInputRef.current?.click()}
+                                            className="min-h-[44px] w-full py-2 px-4 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium border border-stone-700 flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:outline-none cursor-pointer"
+                                        >
+                                            <AppIcon icon={Image01Icon} size={15} />
+                                            <span>Избери от галерия</span>
+                                        </button>
+                                    </div>
                                 </div>
                             )}
 
