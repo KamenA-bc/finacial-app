@@ -6,8 +6,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { ArrowLeft01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons';
+import { ArrowLeft01Icon, ArrowRight01Icon, SparklesIcon } from '@hugeicons/core-free-icons';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { OverviewCards } from '@/components/statistics/OverviewCards';
@@ -93,25 +94,36 @@ export default function StatisticsPage(): React.ReactElement {
     return (
         <DashboardLayout>
             {/* ── Year Selector ─────────────────────────────────────────── */}
-            <div className="flex items-center justify-center gap-4 mb-6">
-                <button
-                    onClick={() => setYear((y) => y - 1)}
-                    className="flex items-center justify-center w-9 h-9 rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-400 hover:text-stone-800 hover:bg-stone-50 active:scale-[0.97] transition-all shadow-2xs"
-                    aria-label="Предишна година"
-                >
-                    <AppIcon icon={ArrowLeft01Icon} size={18} />
-                </button>
-                <span className="text-lg font-bold text-stone-800 tabular-nums min-w-[60px] text-center">
-                    {year}
-                </span>
-                <button
-                    onClick={() => setYear((y) => y + 1)}
-                    disabled={year >= currentYear}
-                    className="flex items-center justify-center w-9 h-9 rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-400 hover:text-stone-800 hover:bg-stone-50 active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-2xs"
-                    aria-label="Следваща година"
-                >
-                    <AppIcon icon={ArrowRight01Icon} size={18} />
-                </button>
+            <div className="flex flex-wrap items-center justify-center gap-4 mb-6">
+                <div className="flex items-center justify-center gap-4">
+                    <button
+                        onClick={() => setYear((y) => y - 1)}
+                        className="flex items-center justify-center w-9 h-9 rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-400 hover:text-stone-800 hover:bg-stone-50 active:scale-[0.97] transition-all shadow-2xs"
+                        aria-label="Предишна година"
+                    >
+                        <AppIcon icon={ArrowLeft01Icon} size={18} />
+                    </button>
+                    <span className="text-lg font-bold text-stone-800 tabular-nums min-w-[60px] text-center">
+                        {year}
+                    </span>
+                    <button
+                        onClick={() => setYear((y) => y + 1)}
+                        disabled={year >= currentYear}
+                        className="flex items-center justify-center w-9 h-9 rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-400 hover:text-stone-800 hover:bg-stone-50 active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-2xs"
+                        aria-label="Следваща година"
+                    >
+                        <AppIcon icon={ArrowRight01Icon} size={18} />
+                    </button>
+                </div>
+                {stats.hasData && (
+                    <Link
+                        href={`/recap/${year}`}
+                        className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-lg border border-stone-200/70 bg-white text-sm font-medium text-stone-700 hover:bg-stone-50 hover:border-stone-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] transition-transform duration-150 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:outline-none"
+                    >
+                        <AppIcon icon={SparklesIcon} size={16} className="text-emerald-600" />
+                        <span>Преглед на годината</span>
+                    </Link>
+                )}
             </div>
 
 
