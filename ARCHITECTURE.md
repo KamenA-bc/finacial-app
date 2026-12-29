@@ -64,11 +64,14 @@ finacial-app/
 │   │   └── qrDetector.ts, qrParser.ts
 │   └── types/index.ts                # IncomeEntry, ExpenseEntry, ExpenseCategory, FinancialStore…
 ├── supabase/migrations/              # Incremental SQL (baseline, Home category, error_logs hardening, UPDATE RLS policies)
-├── scripts/check-rls-migrations.mjs  # Static RLS & user_id-index validator (+ .test.mjs)
+├── scripts/
+│   ├── check-rls-migrations.mjs      # Static RLS & user_id-index validator (+ .test.mjs)
+│   └── harness/                      # Zero-LLM orchestrator, init, finish-task, guards, router, lock CLI (+ .test.mjs)
+├── harness/                          # Locked feature JSON contracts, queue, prompts, schemas, progress board, per-feature logs
 ├── e2e/                              # Playwright: auth, dashboard, export, navigation
 ├── .githooks/pre-commit              # Versioned hook (runs npm run validate); enabled by `prepare`
 ├── .github/workflows/ci.yml          # validate+build+audit+rls job, normalized graph-sync job
-├── .agents/skills/                   # Workspace skills (design, tailwind, react, supabase, graphify)
+├── .agents/                          # Workspace skills (incl. plan-feature) + Layer-1 hooks.json (active in Harness Mode only)
 ├── .gitattributes                    # Enforce LF line endings across platforms
 ├── graphify-out/GRAPH_REPORT.md      # Tracked code map (other graph files are local-only)
 ├── AGENTS.md  ARCHITECTURE.md  CHANGELOG.md

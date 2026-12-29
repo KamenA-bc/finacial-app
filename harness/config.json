@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "maxRuntimeHours": null,
+  "maxSessionMinutes": 25,
+  "maxCoderAttempts": 5,
+  "maxReviewRounds": 3,
+  "maxInfraRetries": 3,
+  "maxConsecutiveBlocks": 3,
+  "sameErrorThreshold": 3,
+  "minFreeDiskGB": 5,
+  "worktreeParentDir": "../.worktrees",
+  "mainBranch": "main",
+  "branchPrefix": "feat/",
+  "playwrightPort": 3100,
+  "pushBranches": false,
+  "pushMain": false,
+  "agentCommand": "agy",
+  "agentArgs": [],
+  "agentPermissionFlag": "--sandbox",
+  "models": {
+    "fast": "gemini-helium-low",
+    "balanced": "gemini-helium-medium",
+    "strong": "gemini-4-neon-high",
+    "strongXHigh": "gemini-4-neon-high"
+  },
+  "quotaProbe": {
+    "prompt": "Reply OK",
+    "timeoutSeconds": 60,
+    "intervalsMinutes": [15, 30, 60]
+  },
+  "caps": {
+    "handoffLines": 80,
+    "progressLines": 120,
+    "failureTailLines": 120,
+    "diffCharsForReviewer": 60000
+  },
+  "protectedPaths": [
+    ".env",
+    ".env.",
+    ".githooks/",
+    ".github/",
+    ".agents/hooks.json",
+    "eslint.config.mjs",
+    "next.config.ts",
+    "scripts/harness/",
+    "AGENTS.md"
+  ],
+  "lockfilePaths": [
+    "package.json",
+    "package-lock.json"
+  ],
+  "highRiskPaths": [
+    "supabase/migrations/",
+    "src/proxy.ts",
+    "src/components/auth/AuthProvider.tsx",
+    "src/app/api/",
+    "src/store/transactionStore.ts",
+    "next.config.ts"
+  ],
+  "highRiskPatterns": [
+    "dangerouslySetInnerHTML",
+    "eval(",
+    "new Function",
+    "localStorage",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "CRON_SECRET",
+    "https://"
+  ],
+  "quotaErrorPatterns": [
+    "rate limit",
+    "rate_limit",
+    "quota",
+    "resource exhausted",
+    "resource_exhausted",
+    "too many requests",
+    "429",
+    "usage limit",
+    "try again later"
+  ],
+  "authErrorPatterns": [
+    "unauthenticated",
+    "not authenticated",
+    "silent auth failed",
+    "not signed in",
+    "not logged in",
+    "login required",
+    "authentication required",
+    "invalid credentials",
+    "auth expired",
+    "sign in again"
+  ],
+  "infraErrorPatterns": [
+    "EBUSY",
+    "EPERM",
+    "ECONNRESET",
+    "ETIMEDOUT",
+    "EADDRINUSE",
+    "ENOTFOUND",
+    "socket hang up"
+  ]
+}

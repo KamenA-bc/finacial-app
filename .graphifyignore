@@ -5,6 +5,8 @@ node_modules/
 certificates/
 test-results/
 graphify-out/
+harness/
+scripts/harness/
 
 # Configs, metadata, and CI/hooks (keep runtime code + SQL schema)
 package.json

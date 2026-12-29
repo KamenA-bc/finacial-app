@@ -39,6 +39,12 @@ Install runs `prepare`, which sets `core.hooksPath` to `.githooks/` (pre-commit 
 3. **Mandatory Tier Check:** Read `AGENTS.md` and classify the task (`Tier 0`, `Tier 1`, or `Tier 2`) before editing any file.
 4. **Zero Post-Hoc Rationalization:** If any rule or gate in `AGENTS.md` is missed or executed out of order, admit the exact deviation immediately and never rationalize partial compliance.
 
+### Harness Mode (Unattended Feature Branches)
+
+The Tier 2 gates above remain **100% enforced** in normal interactive chat. They are satisfied up front **only** when `scripts/harness/orchestrator.mjs` runs a worker with `HARNESS_RUN_ID` set inside an isolated `feat/<id>` git worktree backed by a locked, human-approved `harness/features/<id>.json` (`approvedByHuman: true` + valid `contractHash`):
+- Plan approval happened when the human ran `scripts/harness/lock-feature.mjs`; local verification and `git push` to `origin` remain manual human gates after reviewing `harness/MORNING_REPORT.md`.
+- Workers must read `harness/README.md` and their assigned role prompt, commit only on `feat/<id>` via `scripts/harness/finish-task.mjs`, **never** edit `main`, **never** push to `origin`, and **never** edit `status`, `tested`, or locked contract fields.
+
 ## 3. Project Guardrails
 
 1. **Supabase retries:** wrap client-side Supabase calls in `withJwtRetry` (`@/lib/supabaseRetry`) to survive "JWT issued at future" clock skew (PGRST303).

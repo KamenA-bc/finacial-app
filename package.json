@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "check:rls": "node scripts/check-rls-migrations.mjs",
+    "test:harness": "node --test scripts/harness/*.test.mjs",
     "graph:update": "python -m graphify update .",
     "validate": "npm run lint && npx tsc --noEmit && npm run test && npm run check:rls",
     "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch(e){}\""

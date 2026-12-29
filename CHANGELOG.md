@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [2026-12-29]
 
+### Added
+- **Long-Running Agentic Coding Harness (`harness/`, `scripts/harness/`, `.agents/hooks.json`, `.agents/skills/plan-feature/SKILL.md`)**:
+  - Added immutable-once-locked per-feature JSON contracts (`harness/features/<id>.json`), dependency queue (`harness/queue.json`), schemas, North Star anchor (`harness/PROJECT_GOAL.md`), rolling handover board (`harness/progress.md`), and per-feature run log directories (`harness/runs/<id>/`).
+  - Added zero-dependency Node.js 24 scripts: `init.mjs` (preflight), `finish-task.mjs` (one-command guards + `validate` + conditional build + isolated mocked Playwright on `:3100` + `graph:update` + safe scoped commit), `lock-feature.mjs` (canonical SHA-256 `contractHash` lock + DAG cycle check + `--unblock` + `--verify`), `contract-guard.mjs`, `scope-guard.mjs`, `floor-guard.mjs` (diff-scoped anti-cheat + redacted secret check), `model-router.mjs` (complexity routing + mechanical safety floor + escalation), `hook-guard.mjs` (Layer-1 `PreToolUse` active only when `HARNESS_RUN_ID` is set), `windows-keepawake.ps1`, and `orchestrator.mjs` (zero-LLM state machine, worktree isolation, quota-reset revival + `resume-state.json`, parallel read-only review panel, opt-in TDD Test-Author, High-Risk Spotlight in `MORNING_REPORT.md`).
+  - Added `npm run test:harness` (`node --test scripts/harness/*.test.mjs`, 14 passing tests), concise Harness Mode clause in `AGENTS.md`, `.gitignore` rules (tracking compact harness specs/logs while ignoring `runtime/` and `evidence/`), and `.graphifyignore` exclusions.
+
 ### Changed
 - **AI Harness Hardening & Graphify Indexing Cleanup**:
   - Updated `.graphifyignore` to exclude configs, docs, changelogs, `*.test.ts(x)`, and `e2e/`, cutting noise from the code map (688 → 425 nodes, 41 → 27 communities) and refreshing `graphify-out/GRAPH_REPORT.md`.
