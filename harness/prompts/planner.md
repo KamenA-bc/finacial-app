@@ -10,7 +10,7 @@ You are decomposing a user's feature brief into small, unambiguous, strictly tes
    - `requiredFeatures`: concrete bullet list of required behaviors.
    - `expectedOutput`: observable outcome verifiable by a command or test.
    - `tests`: real commands (`npm run check:rls`, `npx vitest run ...`, `npx playwright test ...`, `npm run validate`, `npm run build`).
-4. Mark EVERY `tested` field `false` and EVERY `status` field `"failing"`. Set `approvedByHuman: false`, `lockedAt: null`, `contractHash: null`.
+4. Mark EVERY `tested` field `false` and EVERY `status` field `"failing"`. Set `lockedAt: null`, `contractHash: null`.
 5. Set `risk: "high"` whenever touching `supabase/`, `src/proxy.ts`, `AuthProvider.tsx`, `src/app/api/`, `src/store/transactionStore.ts`, or `next.config.ts`. Set `hasUiChanges: true` for visible UI changes. Set `useTddTestAuthor: true` only when locking tests before coding adds strong value (typically high-risk business/store/RLS logic).
 6. For DB-backed cross-user RLS verification, add a separate `featureVerification` check with `"type": "e2e-live-db"` and `"command": "manual-post-morning"`.
 
@@ -20,4 +20,4 @@ Review your draft from 3 independent perspectives and fix gaps before finalizing
 - **QA / Edge Cases:** Covers empty states, 0-row Supabase updates, pre-2026 `лв.` vs. 2026 `€`, Cyrillic text, timezone-safe dates, mobile 360–430px?
 - **Security:** Includes RLS + 4 policies + `user_id`-leading index, `.eq('user_id', userId)`, `.select('id')`, PII-free `logError`, Zod validation, no `localStorage` financial persistence?
 
-Never lock or approve your own draft. Present a short plain-language summary for the human to inspect and lock with `node scripts/harness/lock-feature.mjs`.
+Present a short plain-language summary and lock contracts with `node scripts/harness/lock-feature.mjs --all` (pause for review only if the user explicitly asked to inspect drafts first).

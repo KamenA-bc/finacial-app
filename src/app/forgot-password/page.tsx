@@ -9,9 +9,11 @@ import {
     Loading03Icon,
     ArrowLeft01Icon,
     Key01Icon,
+    InformationCircleIcon,
 } from '@hugeicons/core-free-icons';
 import { AppIcon, IconSquircle } from '@/components/ui/AppIcon';
 import { useAuth } from '@/components/auth/AuthProvider';
+import { useInstallPrompt } from '@/hooks/useInstallPrompt';
 import Link from 'next/link';
 import { extractErrorMessage } from '@/lib/errorLogger';
 
@@ -23,8 +25,10 @@ type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>;
 
 export default function ForgotPasswordPage(): React.ReactElement {
     const { resetPassword } = useAuth();
+    const { isStandalone, platform } = useInstallPrompt();
     const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
     const [message, setMessage] = useState<string | null>(null);
+    const showIosStandaloneNotice = isStandalone && platform === 'ios';
 
     const {
         register,
@@ -61,7 +65,7 @@ export default function ForgotPasswordPage(): React.ReactElement {
         'w-full px-3 py-2.5 pl-10 border border-stone-200 rounded-lg text-sm text-stone-800 placeholder-stone-400 focus:outline-none focus:border-stone-900 focus:ring-1 focus:ring-stone-900 transition-colors bg-white';
 
     return (
-        <div className="min-h-screen flex items-center justify-center px-4 bg-[#faf9f7]">
+        <div className="min-h-dvh pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] flex items-center justify-center px-4 bg-[#faf9f7]">
             <div className="w-full max-w-sm">
                 <Link
                     href="/login"
@@ -83,6 +87,23 @@ export default function ForgotPasswordPage(): React.ReactElement {
                 </div>
 
                 <div className="bg-white rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.03),0_1px_2px_rgba(0,0,0,0.02)] border border-stone-200/70 p-6">
+                    {showIosStandaloneNotice && (
+                        <div
+                            role="note"
+                            className="mb-4 rounded-xl border border-amber-200/80 bg-amber-50/80 p-3.5 flex items-start gap-2.5 text-xs text-amber-900 leading-relaxed"
+                        >
+                            <AppIcon
+                                icon={InformationCircleIcon}
+                                size={16}
+                                className="shrink-0 mt-0.5 text-amber-700"
+                            />
+                            <p className="text-pretty">
+                                В iOS линковете от имейл се отварят в Safari, който има отделна сесия.
+                                За да смените паролата си успешно, заявете и отворете линка директно в
+                                Safari, след което влезте отново в приложението от началния екран.
+                            </p>
+                        </div>
+                    )}
                     {status === 'success' ? (
                         <div className="flex flex-col items-center justify-center text-center py-4">
                             <IconSquircle size="lg" className="bg-emerald-50 text-emerald-600 border-emerald-200/70 mb-4">

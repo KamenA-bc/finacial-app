@@ -72,8 +72,8 @@ jobs:
 
       - name: Rebuild graph and compare normalized report
         run: |
-          # Compare deterministic graph structure (Corpus Check, Summary counts, God Nodes).
-          # Leiden community ordering/hub labels and date/commit headers vary between fresh Linux CI
+          # Compare deterministic graph structure (Corpus Check, node/edge/extraction counts, God Nodes).
+          # Leiden community count, ordering, and hub labels vary between fresh Linux CI
           # and cached Windows local runs even when the underlying graph is identical.
           extract_structure() {
             awk '
@@ -84,7 +84,7 @@ jobs:
               section {
                 sub(/\r$/, "");
                 if ($0 ~ /^- [0-9]+ nodes · [0-9]+ edges · [0-9]+ communities/) {
-                  sub(/ \([^)]*\)$/, "");
+                  sub(/ · [0-9]+ communities.*$/, "");
                 }
                 print;
               }

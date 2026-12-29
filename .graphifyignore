@@ -23,6 +23,7 @@ next.config.ts
 .github/
 
 # Documentation and changelog
+docs/
 CHANGELOG.md
 README.md
 AGENTS.md

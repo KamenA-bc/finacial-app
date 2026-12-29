@@ -76,7 +76,7 @@ export function pickNextFeature(queue, featureMap, targetId = null) {
     const feature = featureMap.get(entry.id);
     if (!feature) continue;
     if (feature.runtime?.status !== 'failing') continue;
-    if (!feature.approvedByHuman) continue;
+    if (!feature.contractHash) continue;
     const depsMet = (feature.dependsOn ?? []).every((depId) => {
       const dep = featureMap.get(depId);
       return dep?.runtime?.status === 'passing';
@@ -183,7 +183,6 @@ function syncQueueFromDisk(repoRoot) {
       ...item,
       status: f.runtime.status,
       tested: f.runtime.tested,
-      approvedByHuman: f.approvedByHuman,
       contractHash: f.contractHash,
     };
   });

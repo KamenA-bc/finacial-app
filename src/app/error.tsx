@@ -21,7 +21,7 @@ export default function ErrorPage({ error, reset }: ErrorProps): React.ReactElem
     }, [error]);
 
     return (
-        <div className="min-h-screen bg-[#faf9f7] flex items-center justify-center p-4">
+        <div className="min-h-dvh bg-[#faf9f7] flex items-center justify-center px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <div className="w-full max-w-md bg-white rounded-2xl border border-stone-200/70 shadow-[0_1px_3px_rgba(0,0,0,0.03),0_1px_2px_rgba(0,0,0,0.02)] p-6 sm:p-8 flex flex-col items-center text-center">
                 <IconSquircle
                     size="lg"

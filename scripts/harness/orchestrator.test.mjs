@@ -36,18 +36,18 @@ test('parseResetDelayMs extracts relative and ISO reset timestamps with 60s buff
   assert.equal(parseResetDelayMs('no time here'), null);
 });
 
-test('pickNextFeature honors dependsOn, approval lock, and skips passing/blocked', () => {
+test('pickNextFeature honors dependsOn, contractHash lock, and skips passing/blocked', () => {
   const queue = {
     features: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }],
   };
   const map = new Map([
-    ['a', { id: 'a', approvedByHuman: true, dependsOn: [], runtime: { status: 'passing' } }],
-    ['b', { id: 'b', approvedByHuman: true, dependsOn: ['a'], runtime: { status: 'blocked' } }],
-    ['c', { id: 'c', approvedByHuman: true, dependsOn: ['b'], runtime: { status: 'failing' } }],
-    ['d', { id: 'd', approvedByHuman: true, dependsOn: ['a'], runtime: { status: 'failing' } }],
+    ['a', { id: 'a', contractHash: 'hash', dependsOn: [], runtime: { status: 'passing' } }],
+    ['b', { id: 'b', contractHash: 'hash', dependsOn: ['a'], runtime: { status: 'blocked' } }],
+    ['c', { id: 'c', contractHash: 'hash', dependsOn: ['b'], runtime: { status: 'failing' } }],
+    ['d', { id: 'd', contractHash: 'hash', dependsOn: ['a'], runtime: { status: 'failing' } }],
   ]);
   assert.equal(pickNextFeature(queue, map)?.id, 'd');
-  map.get('d').approvedByHuman = false;
+  map.get('d').contractHash = null;
   assert.equal(pickNextFeature(queue, map), null);
 });
 

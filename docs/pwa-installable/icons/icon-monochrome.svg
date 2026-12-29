@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Cut out inner pill & dot cleanly so Android 13+ themed launchers tint silhouette accurately -->
+    <mask id="cardCutout">
+      <rect width="1024" height="1024" fill="#000000"/>
+      <g transform="translate(512 512) scale(0.84) translate(-512 -512)">
+        <!-- Back card silhouette -->
+        <g transform="translate(548 416) rotate(14)">
+          <rect x="-232" y="-146" width="464" height="292" rx="52" fill="#FFFFFF"/>
+        </g>
+        <!-- Middle card gap cutout + silhouette -->
+        <g transform="translate(490 500) rotate(-6)">
+          <rect x="-266" y="-176" width="532" height="352" rx="68" fill="#000000"/>
+          <rect x="-242" y="-152" width="484" height="304" rx="54" fill="#FFFFFF"/>
+        </g>
+        <!-- Front card gap cutout + silhouette with pill & dot punched out -->
+        <g transform="translate(510 584)">
+          <rect x="-280" y="-180" width="560" height="360" rx="70" fill="#000000"/>
+          <rect x="-256" y="-156" width="512" height="312" rx="56" fill="#FFFFFF"/>
+          <rect x="-204" y="-102" width="112" height="30" rx="15" fill="#000000"/>
+          <circle cx="192" cy="86" r="28" fill="#000000"/>
+        </g>
+      </g>
+    </mask>
+  </defs>
+
+  <rect width="1024" height="1024" fill="#FFFFFF" mask="url(#cardCutout)"/>
+</svg>

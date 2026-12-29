@@ -29,7 +29,9 @@ financial-app/
 ├── src/
 │   ├── proxy.ts                      # Auth gate (Next.js 16 proxy, replaces middleware)
 │   ├── app/
-│   │   ├── layout.tsx                # Root layout: Inter font, AuthProvider, telemetry, light color-scheme
+│   │   ├── layout.tsx                # Root layout: Inter font, AuthProvider, telemetry, light color-scheme, PWA viewport/Apple meta
+│   │   ├── manifest.ts               # Web App Manifest (/manifest.webmanifest): standalone, #faf9f7, icons, Android shortcuts
+│   │   ├── apple-icon.png / icon.png # Static opaque 5D PWA icons (generated from docs/pwa-installable/icons/)
 │   │   ├── page.tsx / loading.tsx    # Dashboard (renders DashboardClient)
 │   │   ├── globals.css               # Tailwind import, tokens, @variant dark safety net
 │   │   ├── error.tsx, global-error.tsx
@@ -43,6 +45,7 @@ financial-app/
 │   ├── components/
 │   │   ├── auth/AuthProvider.tsx
 │   │   ├── dashboard/                # DashboardClient, DashboardSkeleton
+│   │   ├── pwa/                      # InstallAppCard (inline below-the-fold Android/iOS/WebView install guide)
 │   │   ├── layout/DashboardLayout.tsx
 │   │   ├── forms/QuickTransactionForm.tsx
 │   │   ├── scanner/QrScannerModal.tsx    # Camera + jsQR (dynamic, ssr: false)
@@ -56,7 +59,7 @@ financial-app/
 │   │   ├── telemetry/                # GlobalErrorListener, WebVitals
 │   │   └── ui/                       # AppIcon (+IconSquircle), DateNavigator, ExportDropdown, Snowfall, StatDisplay,
 │   │                                 # StatusNotification, Tooltip, ErrorBoundary
-│   ├── hooks/                        # useFinancialData, useHistoryData, useStatisticsData, useBodyScrollLock
+│   ├── hooks/                        # useFinancialData, useHistoryData, useStatisticsData, useBodyScrollLock, useInstallPrompt
 │   ├── store/                        # transactionStore (data), toastStore (notifications)
 │   ├── lib/
 │   │   ├── constants.ts              # categories, colors, locale, currency rules
@@ -72,8 +75,10 @@ financial-app/
 │   ├── check-rls-migrations.mjs      # Static RLS & user_id-index validator (+ .test.mjs)
 │   └── harness/                      # Zero-LLM orchestrator, init, finish-task, guards, router, lock CLI (+ .test.mjs)
 ├── harness/                          # Locked feature JSON contracts, queue, prompts, schemas, progress board, per-feature logs
-├── public/recap/media/               # Self-hosted animated WebP reaction GIFs for the editorial recap
-├── e2e/                              # Playwright: auth, dashboard, export, navigation, recap
+├── public/
+│   ├── icons/                        # Generated 5D PWA PNG icons (192, 512, maskable, monochrome, 96x96 shortcuts)
+│   └── recap/media/                  # Self-hosted animated WebP reaction GIFs for the editorial recap
+├── e2e/                              # Playwright: auth, dashboard, export, navigation, pwa, recap
 ├── .githooks/pre-commit              # Versioned hook (runs npm run validate); enabled by `prepare`
 ├── .github/workflows/ci.yml          # validate+build+audit+rls job, normalized graph-sync job
 ├── .agents/                          # Workspace skills (incl. plan-feature) + Layer-1 hooks.json (active in Harness Mode only)
@@ -101,7 +106,7 @@ financial-app/
 ```
 
 1. **Supabase** stores `income_entries`, `expense_entries` (RLS by `user_id`) and `error_logs`.
-2. **`useFinancialStore`** actions: `setUserId`, `fetchTransactions(userId, year?)`, `addIncome/Expense`, `updateIncome/Expense`, `deleteIncome/Expense`, `setSelectedDate`, `clearStoreCache`. Mutations update the in-memory client cache and Supabase; every client call is wrapped in `withJwtRetry`. Zustand `persist` was removed — `selectedDate` always defaults to today on app load, and `clearStoreCache` resets memory and purges the legacy `finance-tracker-store-cache` `localStorage` key on sign-out. The only key written to `localStorage` is the non-financial on-device dismissal flag `recap-dismissed:<period>` = `'1'` (read/written inside `try/catch` by `RecapEntryCard`).
+2. **`useFinancialStore`** actions: `setUserId`, `fetchTransactions(userId, year?)`, `addIncome/Expense`, `updateIncome/Expense`, `deleteIncome/Expense`, `setSelectedDate`, `clearStoreCache`. Mutations update the in-memory client cache and Supabase; every client call is wrapped in `withJwtRetry`. Zustand `persist` was removed — `selectedDate` always defaults to today on app load, and `clearStoreCache` resets memory and purges the legacy `finance-tracker-store-cache` `localStorage` key on sign-out. The only keys written to `localStorage` are non-financial on-device UI dismissal flags: `recap-dismissed:<period>` = `'1'` (read/written inside `try/catch` by `RecapEntryCard`) and `pwa-install-dismissed` = `'1'` (read/written inside `try/catch` with PII-free `logError` by `useInstallPrompt`, kept across sign-out).
 3. **Hooks** derive daily/monthly/annual stats from the store with `useMemo`; no extra API calls.
 4. **Errors** flow through `logError` (`lib/errorLogger.ts`) → `/api/log-error` → `error_logs`.
 
@@ -109,7 +114,7 @@ financial-app/
 
 ## Authentication Flow
 
-`src/proxy.ts` runs on every non-API, non-static route:
+`src/proxy.ts` runs on every non-API, non-static route using an anchored matcher regex exempting only `_next/static`, `_next/image`, `/api/*`, `/favicon.ico`, `/manifest.webmanifest`, `/apple-icon.png`, `/icon.png`, `/icons/[a-z0-9-]+.png`, and `/recap/media/[a-z0-9-]+.(webp|png)`:
 
 - `RECOVERY_ROUTES` (`/forgot-password`, `/update-password`): always public.
 - `AUTH_ROUTES` (`/login`, `/register`): public; authenticated users are redirected to `/`.

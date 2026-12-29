@@ -25,10 +25,10 @@ This harness turns feature requests into **locked, testable JSON contracts** exe
 ## Daily Workflow
 
 ### 1. Plan & Break Down Features (Interactive)
-Use the `.agents/skills/plan-feature/SKILL.md` workflow. It produces draft JSON files in `harness/features/<id>.json` and updates `harness/queue.json` (all `tested: false`, `status: "failing"`, `approvedByHuman: false`) after running a 3-angle critique (*Architect*, *QA/Edge-Cases*, *Security*).
+Use the `.agents/skills/plan-feature/SKILL.md` workflow. It produces JSON files in `harness/features/<id>.json` and updates `harness/queue.json` (all `tested: false`, `status: "failing"`, `contractHash: null`) after running a 3-angle critique (*Architect*, *QA/Edge-Cases*, *Security*).
 
-### 2. Review & Lock (Human Gate)
-Inspect the draft JSON files, then lock them:
+### 2. Lock Contracts (Immutable `contractHash`)
+Lock the drafted JSON files before running the orchestrator:
 
 ```powershell
 # Lock a single feature

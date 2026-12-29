@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -62,13 +62,23 @@ type IncomeFormValues = z.infer<typeof incomeSchema>;
 
 type TabType = 'expense' | 'income';
 
+export interface QuickTransactionFormProps {
+    initialTab?: TabType;
+    initialScanIntent?: boolean;
+    onShortcutConsumed?: () => void;
+}
+
 /**
  * Unified, space-efficient Quick Transaction card.
  * Allows users to toggle seamlessly between logging an Expense or Income,
  * with modern inline toggle chips for flags (Работни, Kami, С Други).
  */
-export const QuickTransactionForm = (): React.ReactElement => {
-    const [activeTab, setActiveTab] = useState<TabType>('income');
+export const QuickTransactionForm = ({
+    initialTab = 'income',
+    initialScanIntent = false,
+    onShortcutConsumed,
+}: QuickTransactionFormProps = {}): React.ReactElement => {
+    const [activeTab, setActiveTab] = useState<TabType>(initialTab);
 
     const addExpense = useFinancialStore((s) => s.addExpense);
     const addIncome = useFinancialStore((s) => s.addIncome);
@@ -78,10 +88,26 @@ export const QuickTransactionForm = (): React.ReactElement => {
     const showToast = useToastStore((s) => s.showToast);
 
     const [isSubmittingForm, setIsSubmittingForm] = useState(false);
-    const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
+    const [isQrScannerOpen, setIsQrScannerOpen] = useState<boolean>(initialScanIntent);
+    const [scanRequireUserGesture, setScanRequireUserGesture] = useState<boolean>(initialScanIntent);
+    const shortcutConsumedRef = useRef(false);
+
+    useEffect(() => {
+        if (shortcutConsumedRef.current || !onShortcutConsumed) return;
+        if (initialTab === 'expense' || initialScanIntent) {
+            shortcutConsumedRef.current = true;
+            onShortcutConsumed();
+        }
+    }, [initialTab, initialScanIntent, onShortcutConsumed]);
+
+    const handleCloseQrScanner = () => {
+        setIsQrScannerOpen(false);
+        setScanRequireUserGesture(false);
+    };
 
     const handleScanSuccess = (parsed: ParsedReceiptQr) => {
         setIsQrScannerOpen(false);
+        setScanRequireUserGesture(false);
         setActiveTab('expense');
         setExpenseValue('amount', parsed.amount, { shouldValidate: true, shouldDirty: true });
         setSelectedDate(parsed.date);
@@ -260,7 +286,10 @@ export const QuickTransactionForm = (): React.ReactElement => {
                                 />
                                 <button
                                     type="button"
-                                    onClick={() => setIsQrScannerOpen(true)}
+                                    onClick={() => {
+                                        setScanRequireUserGesture(false);
+                                        setIsQrScannerOpen(true);
+                                    }}
                                     className="absolute right-1.5 p-1 rounded-md text-stone-400 hover:text-emerald-600 hover:bg-emerald-50 transition-all cursor-pointer"
                                     title="Сканирай касов бон"
                                     aria-label="Сканирай касов бон с QR код"
@@ -493,8 +522,9 @@ export const QuickTransactionForm = (): React.ReactElement => {
             {isQrScannerOpen && (
                 <QrScannerModal
                     isOpen={isQrScannerOpen}
-                    onClose={() => setIsQrScannerOpen(false)}
+                    onClose={handleCloseQrScanner}
                     onScanSuccess={handleScanSuccess}
+                    requireUserGesture={scanRequireUserGesture}
                 />
             )}
         </div>

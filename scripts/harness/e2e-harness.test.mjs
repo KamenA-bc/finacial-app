@@ -139,7 +139,6 @@ execFileSync('node', ['scripts/harness/finish-task.mjs', '--feature', 'feat-pass
     hasUiChanges: true,
     useTddTestAuthor: useTdd,
     dependsOn: [],
-    approvedByHuman: false,
     lockedAt: null,
     contractHash: null,
     goal: `Verify full harness lifecycle for ${id}.`,

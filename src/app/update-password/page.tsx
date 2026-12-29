@@ -61,7 +61,7 @@ export default function UpdatePasswordPage(): React.ReactElement {
         'w-full px-3 py-2.5 pl-10 border border-stone-200 rounded-lg text-sm text-stone-800 placeholder-stone-400 focus:outline-none focus:border-stone-900 focus:ring-1 focus:ring-stone-900 transition-colors bg-white';
 
     return (
-        <div className="min-h-screen flex items-center justify-center px-4 bg-[#faf9f7]">
+        <div className="min-h-dvh pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] flex items-center justify-center px-4 bg-[#faf9f7]">
             <div className="w-full max-w-sm">
                 <div className="text-center mb-8">
                     <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-stone-900 shadow-xs mb-4">

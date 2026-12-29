@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { useSearchParams } from 'next/navigation';
 import { DateNavigator } from '@/components/ui/DateNavigator';
 import { StatDisplay } from '@/components/ui/StatDisplay';
 import { QuickTransactionForm } from '@/components/forms/QuickTransactionForm';
@@ -13,6 +14,8 @@ import { useFinancialStore } from '@/store/transactionStore';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { DashboardSkeleton } from '@/components/dashboard/DashboardSkeleton';
 import { RecapEntryCard } from '@/components/recap/RecapEntryCard';
+import { InstallAppCard } from '@/components/pwa/InstallAppCard';
+import { logError } from '@/lib/errorLogger';
 import { getMonthName, getCalendarMonthRange } from '@/lib/dateUtils';
 import { NUMBER_LOCALE, CURRENCY_FORMAT_OPTIONS, getCurrencySymbol } from '@/lib/constants';
 
@@ -60,10 +63,35 @@ const emptySubscribe = () => () => {};
 
 export function DashboardClient(): React.ReactElement {
   const mounted = React.useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const searchParams = useSearchParams();
+  const wantExpense = searchParams.get('tab') === 'expense';
+  const wantScan = searchParams.get('scan') === '1';
+
+  const handleShortcutConsumed = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      const hadTab = url.searchParams.has('tab');
+      const hadScan = url.searchParams.has('scan');
+      if (hadTab || hadScan) {
+        url.searchParams.delete('tab');
+        url.searchParams.delete('scan');
+        window.history.replaceState(
+          window.history.state,
+          '',
+          `${url.pathname}${url.search}${url.hash}`
+        );
+      }
+    } catch (err) {
+      logError('dashboard_shortcut_replace_state', err, {}, 'warning');
+    }
+  }, []);
+
   const { user, loading: authLoading } = useAuth();
   const fetchTransactions = useFinancialStore((s) => s.fetchTransactions);
   const setUserId = useFinancialStore((s) => s.setUserId);
   const isLoading = useFinancialStore((s) => s.isLoading);
+  const storeError = useFinancialStore((s) => s.error);
   const loadedYears = useFinancialStore((s) => s.loadedYears);
   const selectedDate = useFinancialStore((s) => s.selectedDate);
   const filterScope = useFinancialStore((s) => s.transactionFilters.scope);
@@ -101,7 +129,10 @@ export function DashboardClient(): React.ReactElement {
   const { start: monthStart, end: monthEnd } = getCalendarMonthRange(selectedDate);
   const monthLabel = `${getMonthName(selectedMonth.getMonth())} ${monthStart.slice(8)}–${monthEnd.slice(8)}`;
 
-  if (!mounted || authLoading || (!isYearReady && isLoading)) {
+  const isInitialYearPending = Boolean(user) && !isYearReady && !storeError;
+  const isShortcutDataReady = !user || isYearReady || Boolean(storeError);
+
+  if (!mounted || authLoading || (!isYearReady && isLoading) || isInitialYearPending) {
     return <DashboardSkeleton />;
   }
 
@@ -181,7 +212,15 @@ export function DashboardClient(): React.ReactElement {
           </ErrorBoundary>
           <SectionCard title="Бързо въвеждане">
             <ErrorBoundary fallbackTitle="Неуспешно зареждане на формата" actionName="DashboardQuickTransactionForm">
-              <QuickTransactionForm />
+              <QuickTransactionForm
+                initialTab={wantExpense ? 'expense' : 'income'}
+                initialScanIntent={wantScan}
+                onShortcutConsumed={
+                  isShortcutDataReady && (wantExpense || wantScan)
+                    ? handleShortcutConsumed
+                    : undefined
+                }
+              />
             </ErrorBoundary>
           </SectionCard>
         </div>
@@ -199,6 +238,13 @@ export function DashboardClient(): React.ReactElement {
             </ErrorBoundary>
           </SectionCard>
         </div>
+      </div>
+
+      {/* ── Below-the-fold PWA Install Card (0.00 above-the-fold CLS) ── */}
+      <div className="mt-4">
+        <ErrorBoundary fallback={null} actionName="DashboardInstallAppCard">
+          <InstallAppCard />
+        </ErrorBoundary>
       </div>
     </>
   );

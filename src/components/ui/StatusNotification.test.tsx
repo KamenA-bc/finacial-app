@@ -80,4 +80,20 @@ describe('StatusNotification', () => {
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
         expect(useToastStore.getState().isOpen).toBe(false);
     });
+
+    it('applies safe-area inset positioning classes across all responsive breakpoints', () => {
+        useToastStore.setState({ isOpen: true, message: 'Успешно добавено', id: 2 });
+        render(<StatusNotification />);
+
+        const toast = screen.getByRole('status');
+        expect(toast.className).toContain('top-[calc(4rem+env(safe-area-inset-top))]');
+        expect(toast.className).toContain('right-[calc(0.75rem+env(safe-area-inset-right))]');
+        expect(toast.className).toContain('sm:top-[calc(4.5rem+env(safe-area-inset-top))]');
+        expect(toast.className).toContain('sm:right-[calc(1.5rem+env(safe-area-inset-right))]');
+        expect(toast.className).toContain('md:right-[calc(2rem+env(safe-area-inset-right))]');
+
+        act(() => {
+            vi.runOnlyPendingTimers();
+        });
+    });
 });
