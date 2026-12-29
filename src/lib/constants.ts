@@ -66,6 +66,9 @@ export const CHART_COLORS: readonly string[] = [
 /** Date when currency switched from BGN to EUR. */
 export const CURRENCY_TRANSITION_DATE = '2026-01-01';
 
+/** Fixed official BGN to EUR conversion rate (1 EUR = 1.95583 BGN). */
+export const BGN_PER_EUR = 1.95583;
+
 /**
  * Get currency symbol based on date.
  * BGN (лв.) before 2026, EUR (€) from 2026 onwards.

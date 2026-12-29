@@ -211,9 +211,26 @@ test('model-router routes by complexity, applies mechanical safety floor, and es
 });
 
 test('hook-guard is inert outside HARNESS_RUN_ID and blocks unsafe actions inside harness mode', () => {
-  // Interactive mode untouched.
+  // Interactive mode untouched for non-subagent tools.
   assert.equal(evaluateToolCall({ toolCall: { name: 'ask_question', args: {} } }, {}).decision, 'allow');
   assert.equal(evaluateToolCall({ toolCall: { name: 'run_command', args: { CommandLine: 'git push origin main' } } }, {}).decision, 'allow');
+
+  // Subagent model routing enforced in ALL sessions (except browser subagent).
+  assert.equal(evaluateToolCall({ toolCall: { name: 'invoke_subagent', args: { TypeName: 'self' } } }, {}).decision, 'deny');
+  assert.equal(evaluateToolCall({ toolCall: { name: 'invoke_subagent', args: { TypeName: 'self', Model: 'inherit' } } }, {}).decision, 'deny');
+  assert.equal(evaluateToolCall({ toolCall: { name: 'invoke_subagent', args: { TypeName: 'self', Model: 'Gemini Helium (Medium)' } } }, {}).decision, 'allow');
+  assert.equal(evaluateToolCall({ toolCall: { name: 'invoke_subagent', args: { TypeName: 'browser' } } }, {}).decision, 'allow');
+
+  // Branch isolation enforced in ALL sessions: no app code edits directly on main.
+  const onMain = { getCurrentBranch: () => 'main' };
+  const onFeat = { getCurrentBranch: () => 'feat/recap-wrapped' };
+  assert.equal(evaluateToolCall({ toolCall: { name: 'edit_file', args: { Path: 'src/app/page.tsx' } } }, {}, onMain).decision, 'deny');
+  assert.equal(evaluateToolCall({ toolCall: { name: 'write_file', args: { Path: 'supabase/migrations/20260101_x.sql' } } }, {}, onMain).decision, 'deny');
+  assert.equal(evaluateToolCall({ toolCall: { name: 'edit_file', args: { Path: 'public/recap/a.webp' } } }, {}, onMain).decision, 'deny');
+  assert.equal(evaluateToolCall({ toolCall: { name: 'edit_file', args: { Path: 'e2e/recap.spec.ts' } } }, {}, onMain).decision, 'deny');
+  // Planning/docs edits on main remain allowed; code edits on feature branch allowed.
+  assert.equal(evaluateToolCall({ toolCall: { name: 'edit_file', args: { Path: 'harness/features/demo.json' } } }, {}, onMain).decision, 'allow');
+  assert.equal(evaluateToolCall({ toolCall: { name: 'edit_file', args: { Path: 'src/app/page.tsx' } } }, {}, onFeat).decision, 'allow');
 
   const coderEnv = { HARNESS_RUN_ID: 'run-1', HARNESS_ROLE: 'coder', HARNESS_TDD_LOCKED_TESTS: 'src/a.test.ts' };
   assert.equal(evaluateToolCall({ toolCall: { name: 'ask_question', args: {} } }, coderEnv).decision, 'deny');

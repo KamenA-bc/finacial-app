@@ -35,6 +35,7 @@ financial-app/
 │   │   ├── error.tsx, global-error.tsx
 │   │   ├── login/ register/ forgot-password/ update-password/
 │   │   ├── history/ (page, loading)
+│   │   ├── recap/[period]/ (layout, page, loading)  # Personal Year & Month in Review v2 editorial story route (display fonts)
 │   │   ├── statistics/ (page, loading)
 │   │   └── api/
 │   │       ├── cron/keepalive/route.ts   # Bearer CRON_SECRET; pings Supabase to avoid pausing
@@ -48,6 +49,8 @@ financial-app/
 │   │   ├── charts/CategoryChart.tsx
 │   │   ├── transactions/             # TransactionList, View/EditTransactionModal
 │   │   ├── history/                  # AnnualSummary, MonthCard, HistorySkeleton
+│   │   ├── recap/                    # RecapClient, RecapEntryCard, RecapSkeleton, ShareRecapButton, slideRegistry, themes (EDITORIAL_THEMES), categoryVisuals, editorial/, motion/, slides/
+│   │   ├── story/                    # StoryViewer, StoryProgress, useStoryPlayer (generic story deck)
 │   │   ├── statistics/               # OverviewCards, RecordHighlights, SpendingHabits,
 │   │   │                             # IncomeBreakdown, MonthlyTrendsChart, FunFacts, StatisticsSkeleton
 │   │   ├── telemetry/                # GlobalErrorListener, WebVitals
@@ -58,6 +61,7 @@ financial-app/
 │   ├── lib/
 │   │   ├── constants.ts              # categories, colors, locale, currency rules
 │   │   ├── dateUtils.ts              # toISODateString and date helpers (timezone-safe)
+│   │   ├── recap/                    # Pure recap engine: period, prompt, currency, computeRecap, persona, buildSlides, shareCard
 │   │   ├── supabase.ts / supabaseServer.ts / supabaseRetry.ts   # clients + withJwtRetry
 │   │   ├── errorLogger.ts, telemetry.ts
 │   │   ├── csvExport.ts, excelExport.ts, pdfExport.ts, expenseRowColors.ts
@@ -68,7 +72,8 @@ financial-app/
 │   ├── check-rls-migrations.mjs      # Static RLS & user_id-index validator (+ .test.mjs)
 │   └── harness/                      # Zero-LLM orchestrator, init, finish-task, guards, router, lock CLI (+ .test.mjs)
 ├── harness/                          # Locked feature JSON contracts, queue, prompts, schemas, progress board, per-feature logs
-├── e2e/                              # Playwright: auth, dashboard, export, navigation
+├── public/recap/media/               # Self-hosted animated WebP reaction GIFs for the editorial recap
+├── e2e/                              # Playwright: auth, dashboard, export, navigation, recap
 ├── .githooks/pre-commit              # Versioned hook (runs npm run validate); enabled by `prepare`
 ├── .github/workflows/ci.yml          # validate+build+audit+rls job, normalized graph-sync job
 ├── .agents/                          # Workspace skills (incl. plan-feature) + Layer-1 hooks.json (active in Harness Mode only)
@@ -96,7 +101,7 @@ financial-app/
 ```
 
 1. **Supabase** stores `income_entries`, `expense_entries` (RLS by `user_id`) and `error_logs`.
-2. **`useFinancialStore`** actions: `setUserId`, `fetchTransactions(userId, year?)`, `addIncome/Expense`, `updateIncome/Expense`, `deleteIncome/Expense`, `setSelectedDate`, `clearStoreCache`. Mutations update the in-memory client cache and Supabase; every client call is wrapped in `withJwtRetry`. Zustand `persist` was removed — `selectedDate` always defaults to today on app load, and `clearStoreCache` resets memory and purges the legacy `finance-tracker-store-cache` `localStorage` key on sign-out.
+2. **`useFinancialStore`** actions: `setUserId`, `fetchTransactions(userId, year?)`, `addIncome/Expense`, `updateIncome/Expense`, `deleteIncome/Expense`, `setSelectedDate`, `clearStoreCache`. Mutations update the in-memory client cache and Supabase; every client call is wrapped in `withJwtRetry`. Zustand `persist` was removed — `selectedDate` always defaults to today on app load, and `clearStoreCache` resets memory and purges the legacy `finance-tracker-store-cache` `localStorage` key on sign-out. The only key written to `localStorage` is the non-financial on-device dismissal flag `recap-dismissed:<period>` = `'1'` (read/written inside `try/catch` by `RecapEntryCard`).
 3. **Hooks** derive daily/monthly/annual stats from the store with `useMemo`; no extra API calls.
 4. **Errors** flow through `logError` (`lib/errorLogger.ts`) → `/api/log-error` → `error_logs`.
 
@@ -117,9 +122,10 @@ financial-app/
 
 ## Key Component Relationships
 
-- **Dashboard (`/`)**: `DashboardLayout` → `DateNavigator`, `StatDisplay` ×2, `ExportDropdown`, `QuickTransactionForm` (+ `QrScannerModal`), `CategoryChart`, `TransactionList` (View/Edit modals).
+- **Dashboard (`/`)**: `DashboardLayout` → `DateNavigator`, `StatDisplay` ×2, `ExportDropdown`, `RecapEntryCard` (seasonal/monthly prompt), `QuickTransactionForm` (+ `QrScannerModal`), `CategoryChart`, `TransactionList` (View/Edit modals).
 - **History (`/history`)**: year selector → `AnnualSummary`, `MonthCard` ×12 via `useHistoryData(year)`.
-- **Statistics (`/statistics`)**: year selector → `OverviewCards`, `RecordHighlights`, `MonthlyTrendsChart`, `SpendingHabits`, `IncomeBreakdown`, `FunFacts` via `useStatisticsData(year)`.
+- **Statistics (`/statistics`)**: year selector (+ `'Преглед на годината'` link to `/recap/[year]` when `stats.hasData`) → `OverviewCards`, `RecordHighlights`, `MonthlyTrendsChart`, `SpendingHabits`, `IncomeBreakdown`, `FunFacts` via `useStatisticsData(year)`.
+- **Recap (`/recap/[period]`)**: server-validated period (`YYYY` / `YYYY-MM`) → `RecapClient` → `StoryViewer` (auto-advancing progress deck, tap/keyboard/swipe) rendering slides from `slideRegistry` (`src/components/recap/slides/*`), computed by `src/lib/recap/` (`computeRecap`, `pickPersona`, `buildSlides`), with `ShareRecapButton` (`shareCard` canvas export).
 
 ---
 
@@ -145,6 +151,7 @@ Migrations live in `supabase/migrations/` as `YYYYMMDDHHMMSS_<name>.sql` (baseli
 | `CATEGORY_BG_MAP` | Category → Bulgarian label |
 | `CHART_COLORS` | 14 chart hex colors |
 | `CURRENCY_TRANSITION_DATE` | `2026-01-01` |
+| `BGN_PER_EUR` | `1.95583` – fixed official BGN to EUR conversion rate |
 | `getCurrencySymbol(date?)` | **`лв.` before 2026-01-01, `€` from then on** (and `€` when no date is given). Never hardcode a symbol. |
 | `NUMBER_LOCALE` | `bg-BG` |
 | `CURRENCY_FORMAT_OPTIONS` | min/max 2 fraction digits |

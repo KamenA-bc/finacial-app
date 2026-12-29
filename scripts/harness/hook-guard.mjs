@@ -3,13 +3,32 @@
  * Layer-1 Antigravity PreToolUse hook guard.
  *
  * IMPORTANT:
- * - Active ONLY when process.env.HARNESS_RUN_ID is set (normal interactive chat is unaffected).
+ * - Most rules are active ONLY when process.env.HARNESS_RUN_ID is set (normal interactive chat is unaffected).
+ * - Exceptions enforced in ALL sessions (interactive and harness):
+ *   1. invoke_subagent explicit Model routing.
+ *   2. Branch isolation: editing application code (src/, supabase/, public/, e2e/) directly on "main" is blocked.
  * - Antigravity workspace PreToolUse hooks fail open on crash/timeout, so real enforcement
  *   lives in Layer-2 scripts (contract-guard, scope-guard, floor-guard, orchestrator).
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { isMainModule, matchesPattern, toPosixPath } from './utils.mjs';
+
+const CODE_BRANCH_GUARD_PREFIXES = ['src/', 'supabase/', 'public/', 'e2e/'];
+
+function detectCurrentBranch(cwd) {
+  try {
+    return execFileSync('git', ['branch', '--show-current'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 3000,
+    }).trim();
+  } catch {
+    return '';
+  }
+}
 
 const READ_ONLY_ROLES = new Set(['reviewer', 'security-reviewer', 'ui-reviewer']);
 const BLOCKED_COMMAND_PATTERNS = [
@@ -39,15 +58,50 @@ const HARD_DENY_EDIT_PATTERNS = [
   'AGENTS.md',
 ];
 
-export function evaluateToolCall(payload, env = process.env) {
-  // Interactive chats (outside orchestrator) are untouched.
+export function evaluateToolCall(payload, env = process.env, opts = {}) {
+  const toolName = String(payload?.toolCall?.name ?? '').toLowerCase();
+  const args = payload?.toolCall?.args ?? {};
+  const getBranch = opts.getCurrentBranch ?? detectCurrentBranch;
+
+  // Enforce explicit subagent model routing in all sessions (matches AGENTS.md + model-router.mjs).
+  if (toolName === 'invoke_subagent') {
+    const typeName = String(args.TypeName ?? '').toLowerCase();
+    const model = typeof args.Model === 'string' ? args.Model.trim() : '';
+    if (typeName !== 'browser' && (!model || model.toLowerCase() === 'inherit')) {
+      return {
+        decision: 'deny',
+        reason:
+          'invoke_subagent must specify an explicit Model matching AGENTS.md / scripts/harness/model-router.mjs (do not omit Model or use "inherit"): trivial -> "Gemini Helium (Low)", standard -> "Gemini Helium (Medium)", complex/high-risk -> "Gemini Neon (High)".',
+      };
+    }
+    return { decision: 'allow' };
+  }
+
+  // Enforce branch isolation in ALL sessions: never edit application code directly on main.
+  if (toolName === 'edit_file' || toolName === 'write_file') {
+    const rawPath = String(args.Path ?? args.path ?? '');
+    if (rawPath) {
+      const cwd = payload?.cwd || process.cwd();
+      const rel = toPosixPath(path.isAbsolute(rawPath) ? path.relative(cwd, rawPath) : rawPath);
+      const isAppCode = CODE_BRANCH_GUARD_PREFIXES.some((prefix) => rel.startsWith(prefix));
+      if (isAppCode) {
+        const branch = getBranch(cwd);
+        if (branch === 'main') {
+          return {
+            decision: 'deny',
+            reason: `Direct code edits on "main" are blocked (${rel}). Create and switch to a feature branch first (e.g. git checkout -b feat/<slug>) per AGENTS.md §2.`,
+          };
+        }
+      }
+    }
+  }
+
+  // Interactive chats (outside orchestrator) are untouched for all other tools.
   if (!env.HARNESS_RUN_ID) {
     return { decision: 'allow' };
   }
 
   const role = env.HARNESS_ROLE || 'coder';
-  const toolName = String(payload?.toolCall?.name ?? '').toLowerCase();
-  const args = payload?.toolCall?.args ?? {};
 
   // Unattended sessions have no human to answer interactive prompts.
   if (toolName === 'ask_question') {

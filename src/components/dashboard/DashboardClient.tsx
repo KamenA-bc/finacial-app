@@ -12,6 +12,7 @@ import { useAuth } from '@/components/auth/AuthProvider';
 import { useFinancialStore } from '@/store/transactionStore';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { DashboardSkeleton } from '@/components/dashboard/DashboardSkeleton';
+import { RecapEntryCard } from '@/components/recap/RecapEntryCard';
 import { getMonthName, getCalendarMonthRange } from '@/lib/dateUtils';
 import { NUMBER_LOCALE, CURRENCY_FORMAT_OPTIONS, getCurrencySymbol } from '@/lib/constants';
 
@@ -175,6 +176,9 @@ export function DashboardClient(): React.ReactElement {
       <div className="mt-4 grid grid-cols-1 lg:grid-cols-5 gap-4">
         {/* LEFT: Quick Transaction Logger (2/5 width on desktop) */}
         <div className="lg:col-span-2 flex flex-col gap-4">
+          <ErrorBoundary fallback={null} actionName="DashboardRecapEntryCard">
+            <RecapEntryCard />
+          </ErrorBoundary>
           <SectionCard title="Бързо въвеждане">
             <ErrorBoundary fallbackTitle="Неуспешно зареждане на формата" actionName="DashboardQuickTransactionForm">
               <QuickTransactionForm />

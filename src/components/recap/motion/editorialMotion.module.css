@@ -1,0 +1,180 @@
+/* v2 Editorial Recap Motion Primitives.
+ * GPU-only properties: transform, opacity, clip-path.
+ * Progressive enhancement: cubic-bezier fallback declared before linear() spring curves.
+ */
+
+@keyframes editorialClipReveal {
+    from {
+        opacity: 0;
+        transform: translateY(105%);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes springClipVertical {
+    from {
+        clip-path: inset(100% 0 0 0);
+    }
+    to {
+        clip-path: inset(0 0 0 0);
+    }
+}
+
+@keyframes springClipHorizontal {
+    from {
+        clip-path: inset(0 100% 0 0);
+    }
+    to {
+        clip-path: inset(0 0 0 0);
+    }
+}
+
+@keyframes editorialInkStamp {
+    from {
+        opacity: 0;
+        transform: scale(1.24) rotate(calc(var(--stamp-rot, -4deg) - 5deg));
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) rotate(var(--stamp-rot, -4deg));
+    }
+}
+
+/* ClipReveal */
+.clipMask {
+    overflow: hidden;
+    padding-bottom: 0.12em;
+    margin-bottom: -0.12em;
+}
+
+.clipInnerHidden {
+    opacity: 0;
+    transform: translateY(105%);
+}
+
+.clipInnerActive {
+    opacity: 0;
+    transform: translateY(105%);
+    will-change: transform, opacity;
+    animation: editorialClipReveal 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.clipInnerStatic {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* SpringBar (clip-path reveal preserves rounded corners at any percentage) */
+.springBarVerticalHidden {
+    clip-path: inset(100% 0 0 0);
+}
+
+.springBarVerticalActive {
+    clip-path: inset(100% 0 0 0);
+    will-change: clip-path;
+    animation: springClipVertical 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-timing-function: linear(
+        0,
+        0.012,
+        0.048 2.4%,
+        0.192 5.2%,
+        0.541 11.4%,
+        0.829 17.8%,
+        0.969 24.4%,
+        1.015 31.2%,
+        1.018 39%,
+        1.005 52%,
+        1.001 68%,
+        1
+    );
+}
+
+.springBarHorizontalHidden {
+    clip-path: inset(0 100% 0 0);
+}
+
+.springBarHorizontalActive {
+    clip-path: inset(0 100% 0 0);
+    will-change: clip-path;
+    animation: springClipHorizontal 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-timing-function: linear(
+        0,
+        0.012,
+        0.048 2.4%,
+        0.192 5.2%,
+        0.541 11.4%,
+        0.829 17.8%,
+        0.969 24.4%,
+        1.015 31.2%,
+        1.018 39%,
+        1.005 52%,
+        1.001 68%,
+        1
+    );
+}
+
+.springBarStatic {
+    clip-path: inset(0 0 0 0);
+}
+
+/* InkStamp */
+.inkStampHidden {
+    opacity: 0;
+    transform: scale(1.24) rotate(calc(var(--stamp-rot, -4deg) - 5deg));
+}
+
+.inkStampActive {
+    opacity: 0;
+    transform: scale(1.24) rotate(calc(var(--stamp-rot, -4deg) - 5deg));
+    will-change: transform, opacity;
+    animation: editorialInkStamp 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-timing-function: linear(
+        0,
+        0.025,
+        0.098 3.2%,
+        0.371 7.6%,
+        0.794 14.5%,
+        1.041 21.8%,
+        1.106 28.4%,
+        1.064 36.8%,
+        1.008 48.2%,
+        0.992 61%,
+        1.002 78%,
+        1
+    );
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .clipInnerActive,
+    .springBarVerticalActive,
+    .springBarHorizontalActive,
+    .inkStampActive {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        transition-delay: 0ms !important;
+    }
+
+    .clipInnerHidden,
+    .clipInnerActive {
+        opacity: 1 !important;
+        transform: translateY(0) !important;
+    }
+
+    .springBarVerticalHidden,
+    .springBarVerticalActive,
+    .springBarHorizontalHidden,
+    .springBarHorizontalActive {
+        clip-path: inset(0 0 0 0) !important;
+    }
+
+    .inkStampHidden,
+    .inkStampActive {
+        opacity: 1 !important;
+        transform: rotate(var(--stamp-rot, -4deg)) !important;
+    }
+}

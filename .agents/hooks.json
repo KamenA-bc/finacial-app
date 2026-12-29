@@ -2,7 +2,7 @@
   "harness-layer1-guard": {
     "PreToolUse": [
       {
-        "matcher": "run_command|edit_file|write_file|ask_question",
+        "matcher": "run_command|edit_file|write_file|ask_question|invoke_subagent",
         "hooks": [
           {
             "type": "command",

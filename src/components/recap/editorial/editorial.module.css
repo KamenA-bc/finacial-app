@@ -1,0 +1,83 @@
+.paperGrain {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 200px 200px;
+    opacity: 0.14;
+    mix-blend-mode: multiply;
+}
+
+.halftoneCorner {
+    background-image: radial-gradient(rgba(20, 20, 19, 0.2) 1px, transparent 1.25px);
+    background-size: 8px 8px;
+    mask-image: radial-gradient(circle at top right, rgba(0, 0, 0, 0.85), transparent 72%);
+    -webkit-mask-image: radial-gradient(circle at top right, rgba(0, 0, 0, 0.85), transparent 72%);
+}
+
+@keyframes editorialSealSpin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.sealSpin {
+    animation: editorialSealSpin 40s linear infinite;
+    transform-origin: center;
+}
+
+@keyframes editorialMarquee {
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+    to {
+        transform: translate3d(-50%, 0, 0);
+    }
+}
+
+.marqueeTrack {
+    display: flex;
+    width: max-content;
+    will-change: transform;
+    animation: editorialMarquee 24s linear infinite;
+}
+
+.receiptWrap {
+    filter: drop-shadow(0 14px 24px rgba(20, 20, 19, 0.24));
+}
+
+.receiptEdgeTop {
+    height: 10px;
+    background:
+        conic-gradient(from -45deg at bottom, #FAF7F0 90deg, transparent 0) 0 0 / 12px 10px repeat-x;
+}
+
+.receiptEdgeBottom {
+    height: 10px;
+    background:
+        conic-gradient(from 135deg at top, #FAF7F0 90deg, transparent 0) 0 0 / 12px 10px repeat-x;
+}
+
+.receiptBarcode {
+    height: 36px;
+    background-image: repeating-linear-gradient(
+        90deg,
+        #141413 0px,
+        #141413 2px,
+        transparent 2px,
+        transparent 4px,
+        #141413 4px,
+        #141413 5px,
+        transparent 5px,
+        transparent 8px,
+        #141413 8px,
+        #141413 11px,
+        transparent 11px,
+        transparent 13px,
+        #141413 13px,
+        #141413 14px,
+        transparent 14px,
+        transparent 18px
+    );
+}
