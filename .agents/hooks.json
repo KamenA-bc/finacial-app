@@ -1,0 +1,16 @@
+{
+  "harness-layer1-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file|ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ../scripts/harness/hook-guard.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

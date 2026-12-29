@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harness Reviewer Verdict",
+  "type": "object",
+  "required": [
+    "verdict",
+    "summary",
+    "taskCompliance",
+    "scopeDrift",
+    "qualityFindings",
+    "testQuality",
+    "mustFix"
+  ],
+  "properties": {
+    "verdict": { "enum": ["APPROVE", "REQUEST_CHANGES", "BLOCK"] },
+    "summary": { "type": "string", "minLength": 5 },
+    "taskCompliance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["taskId", "met", "evidence"],
+        "properties": {
+          "taskId": { "type": "string" },
+          "met": { "type": "boolean" },
+          "evidence": { "type": "string" }
+        }
+      }
+    },
+    "scopeDrift": {
+      "type": "object",
+      "required": ["hasDrift", "unrequestedChanges"],
+      "properties": {
+        "hasDrift": { "type": "boolean" },
+        "unrequestedChanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["file", "summary", "severity"],
+            "properties": {
+              "file": { "type": "string" },
+              "summary": { "type": "string" },
+              "severity": { "enum": ["blocker", "nit"] }
+            }
+          }
+        }
+      }
+    },
+    "qualityFindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["severity", "rule", "file", "message", "fixHint"],
+        "properties": {
+          "severity": { "enum": ["blocker", "nit"] },
+          "rule": { "type": "string" },
+          "file": { "type": "string" },
+          "line": { "type": ["integer", "null"] },
+          "message": { "type": "string" },
+          "fixHint": { "type": "string" }
+        }
+      }
+    },
+    "testQuality": {
+      "type": "object",
+      "required": ["adequate", "gaps"],
+      "properties": {
+        "adequate": { "type": "boolean" },
+        "gaps": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "mustFix": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

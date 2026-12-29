@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harness Feature Contract",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "title",
+    "risk",
+    "hasUiChanges",
+    "useTddTestAuthor",
+    "dependsOn",
+    "approvedByHuman",
+    "lockedAt",
+    "contractHash",
+    "goal",
+    "requiredOutputs",
+    "allowedPaths",
+    "requiresBuild",
+    "requiresGraphUpdate",
+    "tasks",
+    "featureVerification",
+    "runtime"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,60}$" },
+    "title": { "type": "string", "minLength": 3 },
+    "risk": { "enum": ["low", "medium", "high"] },
+    "hasUiChanges": { "type": "boolean" },
+    "useTddTestAuthor": { "type": "boolean" },
+    "dependsOn": { "type": "array", "items": { "type": "string" } },
+    "approvedByHuman": { "type": "boolean" },
+    "lockedAt": { "type": ["string", "null"] },
+    "contractHash": { "type": ["string", "null"] },
+    "goal": { "type": "string", "minLength": 10 },
+    "requiredOutputs": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "allowedPaths": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "requiresBuild": { "type": "boolean" },
+    "requiresGraphUpdate": { "type": "boolean" },
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "complexity",
+          "description",
+          "requiredFeatures",
+          "expectedOutput",
+          "filesLikelyTouched",
+          "tests",
+          "tested",
+          "status"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^T[0-9]+$" },
+          "title": { "type": "string", "minLength": 3 },
+          "complexity": { "enum": ["trivial", "standard", "complex"] },
+          "description": { "type": "string", "minLength": 5 },
+          "requiredFeatures": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "expectedOutput": { "type": "string", "minLength": 5 },
+          "filesLikelyTouched": { "type": "array", "items": { "type": "string" } },
+          "tests": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/$defs/verificationCheck" }
+          },
+          "tested": { "type": "boolean" },
+          "status": { "enum": ["failing", "passing", "blocked"] }
+        }
+      }
+    },
+    "featureVerification": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/verificationCheck" }
+    },
+    "runtime": {
+      "type": "object",
+      "required": [
+        "status",
+        "tested",
+        "attempts",
+        "reviewRounds",
+        "branch",
+        "baseCommit",
+        "mergedCommit",
+        "lastErrorFingerprint",
+        "blockedReason",
+        "updatedAt"
+      ],
+      "properties": {
+        "status": { "enum": ["failing", "passing", "blocked"] },
+        "tested": { "type": "boolean" },
+        "attempts": { "type": "integer", "minimum": 0 },
+        "reviewRounds": { "type": "integer", "minimum": 0 },
+        "branch": { "type": ["string", "null"] },
+        "baseCommit": { "type": ["string", "null"] },
+        "mergedCommit": { "type": ["string", "null"] },
+        "lastErrorFingerprint": { "type": ["string", "null"] },
+        "blockedReason": { "type": ["string", "null"] },
+        "updatedAt": { "type": ["string", "null"] },
+        "tddLockedTests": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  },
+  "$defs": {
+    "verificationCheck": {
+      "type": "object",
+      "required": ["id", "type", "command", "expected", "tested", "status"],
+      "properties": {
+        "id": { "type": "string", "minLength": 2 },
+        "type": {
+          "enum": ["unit", "integration", "lint", "tsc", "rls", "validate", "build", "e2e-mocked", "e2e-live-db", "visual-playwright"]
+        },
+        "command": { "type": "string", "minLength": 2 },
+        "expected": { "type": "string", "minLength": 3 },
+        "tested": { "type": "boolean" },
+        "status": { "enum": ["failing", "passing", "blocked"] }
+      }
+    }
+  }
+}

@@ -51,6 +51,16 @@ next-env.d.ts
 !graphify-out/GRAPH_REPORT.md
 !AGENTS.md
 !.agents/**
+!harness/**/*.md
+!harness/**/*.json
+!harness/**/*.jsonl
+
+# agentic harness volatile runtime state & heavy evidence
+harness/runtime/
+harness/runs/*/evidence/
+harness/runs/*/last-failure.txt
+harness/runs/*/resume-state.json
+harness/MORNING_REPORT.md
 
 # graphify local cache
 graphify-out/cache/
