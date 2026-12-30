@@ -161,7 +161,7 @@ describe('DashboardClient shortcut allowlist & history preservation', () => {
     expect(window.location.search).toBe('');
   });
 
-  it('uses compact 2-column mobile KPI layout, mobile-only bottom export strip, and reordered recap card', () => {
+  it('uses compact 2-column mobile KPI layout, desktop-only top export slot, and reordered recap card', () => {
     const { container } = render(<DashboardClient />);
 
     const kpiGrid = container.querySelector('.grid.grid-cols-2');
@@ -171,7 +171,7 @@ describe('DashboardClient shortcut allowlist & history preservation', () => {
     expect(desktopExportWrapper).toBeInTheDocument();
 
     const mobileExportWrapper = container.querySelector('.mt-4.flex.justify-end.sm\\:hidden');
-    expect(mobileExportWrapper).toBeInTheDocument();
+    expect(mobileExportWrapper).not.toBeInTheDocument();
 
     const quickEntryCard = screen.getByText('Бързо въвеждане').closest('div');
     expect(quickEntryCard).toHaveClass('order-1', 'lg:order-2');

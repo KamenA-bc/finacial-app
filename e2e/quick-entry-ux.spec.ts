@@ -79,7 +79,7 @@ test.describe('Mobile Above-the-Fold Dashboard Layout', () => {
     await page.goto(`${BASE_URL}/`);
   });
 
-  test('places Quick Entry above the fold, KPIs side-by-side, and Export below grid with no overflow', async ({
+  test('places Quick Entry above the fold, KPIs side-by-side, profile ring + bottom tab bar + export modal with no overflow', async ({
     page,
   }) => {
     const quickHeading = page.getByRole('heading', { name: 'Бързо въвеждане' });
@@ -100,17 +100,42 @@ test.describe('Mobile Above-the-Fold Dashboard Layout', () => {
     );
     expect(hasHorizontalOverflow).toBe(false);
 
-    const exportBtn = page.getByRole('button', { name: /експорт|експортиране/i });
-    await expect(exportBtn).toBeVisible();
-    const exportBox = await exportBtn.boundingBox();
-    expect(exportBox).not.toBeNull();
-    // On mobile, ExportDropdown must sit below the KPI card, never in the top bar
-    expect(exportBox!.y).toBeGreaterThan(monthlyBox!.y);
+    // No Export button in the mobile top bar or bottom of feed
+    await expect(page.getByRole('button', { name: /експортирай/i })).toHaveCount(0);
 
-    await exportBtn.click();
-    await expect(page.getByRole('menuitem', { name: /pdf/i })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: /excel/i })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: /csv/i })).toBeVisible();
+    // Top-right profile avatar opens minimal popover with sign-out ONLY
+    const avatarBtn = page.getByRole('button', { name: 'Профил' });
+    await expect(avatarBtn).toBeVisible();
+    await avatarBtn.click();
+    const profileMenu = page.getByRole('menu', { name: 'Профил' });
+    await expect(profileMenu).toBeVisible();
+    await expect(profileMenu.getByRole('menuitem', { name: 'Изход' })).toBeVisible();
+    await expect(profileMenu.getByRole('menuitem')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(profileMenu).not.toBeVisible();
+
+    // Persistent bottom tab bar with 3 tabs + "Още"
+    const bottomNav = page.getByRole('navigation', { name: 'Основна навигация' });
+    await expect(bottomNav).toBeVisible();
+    await expect(bottomNav.getByRole('link', { name: 'Табло' })).toBeVisible();
+    await expect(bottomNav.getByRole('link', { name: 'История' })).toBeVisible();
+    await expect(bottomNav.getByRole('link', { name: 'Статистика' })).toBeVisible();
+
+    // "Още" sheet shows ONLY "Експорт на данни" -> opens centered locking Export modal
+    await bottomNav.getByRole('button', { name: 'Още' }).click();
+    const moreMenu = page.getByRole('menu', { name: 'Още' });
+    await expect(moreMenu).toBeVisible();
+    await expect(moreMenu.getByRole('menuitem')).toHaveCount(1);
+    await moreMenu.getByRole('menuitem', { name: /експорт на данни/i }).click();
+
+    const exportDialog = page.getByRole('dialog', { name: 'Експорт на данни' });
+    await expect(exportDialog).toBeVisible();
+    await expect(exportDialog).toHaveAttribute('aria-modal', 'true');
+    await expect(exportDialog.getByRole('menuitem', { name: /pdf/i })).toBeVisible();
+    await expect(exportDialog.getByRole('menuitem', { name: /excel/i })).toBeVisible();
+    await expect(exportDialog.getByRole('menuitem', { name: /csv/i })).toBeVisible();
+    await exportDialog.getByRole('button', { name: 'Затвори' }).click();
+    await expect(exportDialog).not.toBeVisible();
   });
 });
 
