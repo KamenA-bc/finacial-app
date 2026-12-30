@@ -160,4 +160,23 @@ describe('DashboardClient shortcut allowlist & history preservation', () => {
     expect(form).toHaveAttribute('data-initial-scan', 'true');
     expect(window.location.search).toBe('');
   });
+
+  it('uses compact 2-column mobile KPI layout, mobile-only bottom export strip, and reordered recap card', () => {
+    const { container } = render(<DashboardClient />);
+
+    const kpiGrid = container.querySelector('.grid.grid-cols-2');
+    expect(kpiGrid).toBeInTheDocument();
+
+    const desktopExportWrapper = container.querySelector('.hidden.sm\\:flex.justify-end');
+    expect(desktopExportWrapper).toBeInTheDocument();
+
+    const mobileExportWrapper = container.querySelector('.mt-4.flex.justify-end.sm\\:hidden');
+    expect(mobileExportWrapper).toBeInTheDocument();
+
+    const quickEntryCard = screen.getByText('Бързо въвеждане').closest('div');
+    expect(quickEntryCard).toHaveClass('order-1', 'lg:order-2');
+
+    const recapWrapper = container.querySelector('.order-2.lg\\:order-1');
+    expect(recapWrapper).toBeInTheDocument();
+  });
 });

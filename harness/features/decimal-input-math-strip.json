@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "id": "decimal-input-math-strip",
+  "title": "Decimal Keyboard Input & Progressive Inline Math Strip",
+  "risk": "low",
+  "hasUiChanges": true,
+  "useTddTestAuthor": false,
+  "dependsOn": [
+    "mobile-above-fold-dashboard"
+  ],
+  "lockedAt": "2026-12-30T17:47:34.595Z",
+  "contractHash": "0bcf2e8f7cc72c4fc2b6403ffbe8c31585aeae5b4defc1fb930da1bd38b81a94",
+  "goal": "Switch Expense and Income amount inputs in QuickTransactionForm from type=number to type=text inputMode=decimal (fixing Bulgarian comma decimal keyboards on mobile) and add a progressively revealed inline math strip (+, -, x, /, /2) powered by a CSP-safe recursive-descent parser without changing the default income tab.",
+  "requiredOutputs": [
+    "Pure CSP-safe src/lib/amountExpression.ts parser with unit tests in src/lib/amountExpression.test.ts (no eval or Function).",
+    "Both #quick-expense-amount and #quick-income-amount use type=text inputMode=decimal autoComplete=off and accept both Bulgarian comma and dot decimals.",
+    "Progressively revealed inline math strip (+, −, ×, ÷, ÷2, plus = when an operator is present) appears when the amount field is focused or holds an expression, never dismisses the mobile keyboard on tap, shows a live formatted preview using getCurrencySymbol(selectedDate), and evaluates cleanly on =, ÷2, blur, or submit.",
+    "Default tab remains income, QR scan still populates expense amount cleanly, and Playwright E2E + Vitest tests pass."
+  ],
+  "allowedPaths": [
+    "src/lib/amountExpression.ts",
+    "src/lib/amountExpression.test.ts",
+    "src/components/forms/QuickTransactionForm.tsx",
+    "src/components/forms/QuickTransactionForm.test.tsx",
+    "e2e/quick-entry-ux.spec.ts",
+    "CHANGELOG.md",
+    "ARCHITECTURE.md"
+  ],
+  "requiresBuild": false,
+  "requiresGraphUpdate": true,
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Create CSP-safe amount expression parser and unit tests",
+      "complexity": "standard",
+      "description": "Implement src/lib/amountExpression.ts with pure deterministic parsing for comma/dot decimals and arithmetic (+, -, *, /) plus a quick divide-by-two helper, fully covered by colocated Vitest unit tests.",
+      "requiredFeatures": [
+        "Export normalizeDecimalInput(raw: string): string that trims spaces, maps ',' to '.', and normalizes Unicode operators '−'->'-', '×'->'*', '÷'->'/'.",
+        "Export parseAmountExpression(raw: string): number | null using a pure recursive-descent or shunting-yard parser (strictly zero eval() or new Function()) supporting +, -, *, / with standard precedence (* and / before + and -), rounding final output to 2 decimal places (Math.round(v * 100) / 100).",
+        "Return null for empty/whitespace strings, trailing/double operators ('12+', '12++'), multiple decimals in one number ('1.2.3'), non-numeric text, division by zero, NaN, or Infinity.",
+        "Export hasMathOperator(raw: string): boolean returning true only when an arithmetic operator appears inside a multi-term expression (not a bare positive number).",
+        "Export applyDivideByTwo(raw: string): string | null that evaluates raw via parseAmountExpression, verifies > 0, divides by 2 rounded to 2 decimals, and returns fixed 2-decimal string (e.g. '38,40' -> '19.20', '12+26' -> '19.00').",
+        "Colocate comprehensive Vitest tests in src/lib/amountExpression.test.ts covering integers, BG comma decimals, dot decimals, precedence, chained ops, rounding (10/3 -> 3.33), ÷2 splits, and all invalid inputs."
+      ],
+      "expectedOutput": "src/lib/amountExpression.ts and src/lib/amountExpression.test.ts pass Vitest with 100% branch coverage on parser edge cases.",
+      "filesLikelyTouched": [
+        "src/lib/amountExpression.ts",
+        "src/lib/amountExpression.test.ts"
+      ],
+      "tests": [
+        {
+          "id": "T1-unit",
+          "type": "unit",
+          "command": "npx vitest run src/lib/amountExpression.test.ts",
+          "expected": "All amountExpression unit tests pass.",
+          "tested": false,
+          "status": "failing"
+        }
+      ],
+      "tested": false,
+      "status": "failing"
+    },
+    {
+      "id": "T2",
+      "title": "Wire decimal input and progressive math strip in QuickTransactionForm",
+      "complexity": "standard",
+      "description": "Upgrade both Expense and Income amount fields in QuickTransactionForm.tsx to type=text inputMode=decimal with Zod validation backed by parseAmountExpression and a progressively revealed inline math strip (+, −, ×, ÷, ÷2, =).",
+      "requiredFeatures": [
+        "Keep default initialTab='income' unchanged so existing behavior and e2e/dashboard.spec.ts remain intact.",
+        "Switch #quick-expense-amount and #quick-income-amount from type='number' to type='text' inputMode='decimal' autoComplete='off' with tabular-nums.",
+        "Validate string amount via parseAmountExpression in both expenseSchema and incomeSchema, preserving exact Bulgarian error messages ('Моля, въведете валидно число' when unparseable/empty; 'Сумата трябва да е по-голяма от 0' when <= 0), and submit the evaluated numeric value to addExpense/addIncome.",
+        "Update handleScanSuccess to set string amount (parsed.amount.toFixed(2)) and reset forms to amount: '' cleanly after submit.",
+        "Render a compact inline math toolbar (role='toolbar' aria-label='Бързи изчисления') directly beneath the active Amount field ONLY when that Amount input is focused OR contains a math operator (progressive reveal).",
+        "Toolbar buttons: '+', '−', '×', '÷', '÷2' (plus '=' button + live '= 16,70 <currency>' preview badge via getCurrencySymbol(selectedDate) and bg-BG formatting whenever hasMathOperator is true and evaluates > 0). Use onPointerDown={(e) => e.preventDefault()} so tapping an operator never dismisses the mobile keyboard. Give every button explicit Bulgarian aria-label, focus-visible ring, transition-transform duration-150 active:scale-[0.97], and comfortable mobile touch height (>=36px with touch-friendly spacing, light-only tokens).",
+        "Evaluate valid expressions to a 2-decimal string on '=', '÷2', input blur, or form submit without crashing on incomplete/invalid expressions.",
+        "Add unit tests in src/components/forms/QuickTransactionForm.test.tsx covering decimal comma input, math expression evaluation, ÷2 split, progressive visibility on focus, and validation errors."
+      ],
+      "expectedOutput": "QuickTransactionForm supports comma/dot decimals and progressive inline math on both tabs while keeping all existing shortcut and validation tests green.",
+      "filesLikelyTouched": [
+        "src/components/forms/QuickTransactionForm.tsx",
+        "src/components/forms/QuickTransactionForm.test.tsx"
+      ],
+      "tests": [
+        {
+          "id": "T2-unit",
+          "type": "unit",
+          "command": "npx vitest run src/components/forms/QuickTransactionForm.test.tsx src/lib/amountExpression.test.ts",
+          "expected": "All QuickTransactionForm and amountExpression Vitest suites pass.",
+          "tested": false,
+          "status": "failing"
+        }
+      ],
+      "tested": false,
+      "status": "failing"
+    },
+    {
+      "id": "T3",
+      "title": "Add Playwright E2E coverage for decimal input and inline math strip",
+      "complexity": "standard",
+      "description": "Extend e2e/quick-entry-ux.spec.ts to verify type=text inputmode=decimal attributes, progressive reveal of the math strip on focus, Bulgarian comma addition (12,50 + 4,20 = 16.70), quick ÷2 split (38,40 -> 19.20), and validation error handling across desktop and mobile-chrome.",
+      "requiredFeatures": [
+        "Verify #quick-income-amount and #quick-expense-amount have type='text' and inputmode='decimal'.",
+        "Verify the math toolbar ('Бързи изчисления') is hidden before focusing Amount and appears on focus.",
+        "Type '12,50', click '+', type '4,20', verify live preview shows '16,70', click '=', verify input value updates to '16.70'.",
+        "Type '38,40', click '÷2', verify input value updates immediately to '19.20'.",
+        "Type invalid expression '12++' or '0' and submit, asserting Bulgarian validation message is displayed cleanly without page errors."
+      ],
+      "expectedOutput": "Playwright passes all decimal & inline math E2E tests alongside existing dashboard and export specs on chromium and mobile-chrome.",
+      "filesLikelyTouched": [
+        "e2e/quick-entry-ux.spec.ts"
+      ],
+      "tests": [
+        {
+          "id": "T3-e2e",
+          "type": "e2e-mocked",
+          "command": "npx playwright test e2e/quick-entry-ux.spec.ts e2e/dashboard.spec.ts e2e/export.spec.ts",
+          "expected": "All Playwright tests pass on chromium and mobile-chrome with 0 failures.",
+          "tested": false,
+          "status": "failing"
+        }
+      ],
+      "tested": false,
+      "status": "failing"
+    }
+  ],
+  "featureVerification": [
+    {
+      "id": "FV-validate",
+      "type": "validate",
+      "command": "npm run validate",
+      "expected": "ESLint (--max-warnings=0), tsc --noEmit, Vitest, and check:rls all pass.",
+      "tested": false,
+      "status": "failing"
+    },
+    {
+      "id": "FV-e2e",
+      "type": "e2e-mocked",
+      "command": "npx playwright test e2e/quick-entry-ux.spec.ts e2e/dashboard.spec.ts e2e/export.spec.ts",
+      "expected": "All Playwright tests pass on Desktop Chrome and Pixel 5 mobile-chrome.",
+      "tested": false,
+      "status": "failing"
+    }
+  ],
+  "runtime": {
+    "status": "failing",
+    "tested": false,
+    "attempts": 0,
+    "reviewRounds": 0,
+    "branch": null,
+    "baseCommit": null,
+    "mergedCommit": null,
+    "lastErrorFingerprint": null,
+    "blockedReason": null,
+    "updatedAt": null
+  }
+}

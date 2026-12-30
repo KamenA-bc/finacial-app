@@ -63,6 +63,8 @@ financial-app/
 │   ├── store/                        # transactionStore (data), toastStore (notifications)
 │   ├── lib/
 │   │   ├── constants.ts              # categories, colors, locale, currency rules
+│   │   ├── amountExpression.ts       # pure CSP-safe decimal & arithmetic expression parser (+ − × ÷, ÷2)
+│   │   ├── descriptionAutocomplete.ts # pure 0ms in-memory description suggestion & prediction engine
 │   │   ├── dateUtils.ts              # toISODateString and date helpers (timezone-safe)
 │   │   ├── recap/                    # Pure recap engine: period, prompt, currency, computeRecap, persona, buildSlides, shareCard
 │   │   ├── supabase.ts / supabaseServer.ts / supabaseRetry.ts   # clients + withJwtRetry
@@ -78,7 +80,7 @@ financial-app/
 ├── public/
 │   ├── icons/                        # Generated 5D PWA PNG icons (192, 512, maskable, monochrome, 96x96 shortcuts)
 │   └── recap/media/                  # Self-hosted animated WebP reaction GIFs for the editorial recap
-├── e2e/                              # Playwright: auth, dashboard, export, navigation, pwa, recap
+├── e2e/                              # Playwright: auth, dashboard, export, navigation, pwa, quick-entry-ux, recap
 ├── .githooks/pre-commit              # Versioned hook (runs npm run validate); enabled by `prepare`
 ├── .github/workflows/ci.yml          # validate+build+audit+rls job, normalized graph-sync job
 ├── .agents/                          # Workspace skills (incl. plan-feature) + Layer-1 hooks.json (active in Harness Mode only)

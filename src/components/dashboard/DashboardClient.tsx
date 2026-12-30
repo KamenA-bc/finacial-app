@@ -39,12 +39,14 @@ const SectionCard = ({
   title,
   children,
   className = '',
+  paddingClassName = 'p-4 sm:p-5',
 }: {
   title?: string;
   children: React.ReactNode;
   className?: string;
+  paddingClassName?: string;
 }): React.ReactElement => (
-  <div className={`bg-white rounded-2xl border border-stone-200/70 shadow-[0_1px_3px_rgba(0,0,0,0.03),0_1px_2px_rgba(0,0,0,0.02)] p-4 sm:p-5 ${className}`}>
+  <div className={`bg-white rounded-2xl border border-stone-200/70 shadow-[0_1px_3px_rgba(0,0,0,0.03),0_1px_2px_rgba(0,0,0,0.02)] ${paddingClassName} ${className}`}>
     {title && (
       <h2 className="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-3.5">
         {title}
@@ -52,11 +54,6 @@ const SectionCard = ({
     )}
     {children}
   </div>
-);
-
-/** Divider between stat displays. */
-const StatDivider = (): React.ReactElement => (
-  <div className="w-px bg-stone-200/60 self-stretch hidden sm:block" />
 );
 
 const emptySubscribe = () => () => {};
@@ -139,62 +136,60 @@ export function DashboardClient(): React.ReactElement {
   return (
     <>
       {/* ── Top Bar: Date Navigator + SaaS Export Action ────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2.5 sm:mb-4">
         <div className="flex-1">
           <DateNavigator />
         </div>
-        <div className="flex justify-end">
+        <div className="hidden sm:flex justify-end">
           <ExportDropdown />
         </div>
       </div>
 
       {/* ── Profit Counters ──────────────────────────────────────────── */}
-      <SectionCard>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-6 sm:gap-0 sm:divide-x sm:divide-stone-100">
+      <SectionCard paddingClassName="px-3 py-2.5 sm:p-5">
+        <div className="grid grid-cols-2 divide-x divide-stone-100 sm:flex sm:flex-row sm:items-center sm:divide-x sm:divide-stone-100">
           {/* Daily */}
-          <div className="sm:pr-8 flex-1">
+          <div className="min-w-0 pr-3 sm:pr-8 sm:flex-1">
             <StatDisplay
               label="Дневна печалба"
               value={dailyProfit}
               period="За избрания ден"
               date={selectedDate}
             />
-            <div className="mt-3.5 flex flex-wrap items-center gap-2.5 text-xs text-stone-500">
-              <span className="inline-flex items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
+            <div className="mt-1.5 sm:mt-3.5 flex flex-wrap items-center gap-1.5 sm:gap-2.5 text-[11px] sm:text-xs text-stone-500 leading-tight">
+              <span className="inline-flex items-center gap-1 bg-emerald-50 px-1.5 sm:px-2 py-0.5 rounded-md border border-emerald-200/60 max-w-full">
                 Приход:{' '}
-                <span className="text-emerald-700 font-semibold tabular-nums">
+                <span className="text-emerald-700 font-semibold tabular-nums truncate">
                   {getCurrencySymbol(selectedDate)}{dailyIncome.toLocaleString(NUMBER_LOCALE, CURRENCY_FORMAT_OPTIONS)}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-1 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200/60">
+              <span className="inline-flex items-center gap-1 bg-rose-50 px-1.5 sm:px-2 py-0.5 rounded-md border border-rose-200/60 max-w-full">
                 Разход:{' '}
-                <span className="text-rose-700 font-semibold tabular-nums">
+                <span className="text-rose-700 font-semibold tabular-nums truncate">
                   {getCurrencySymbol(selectedDate)}{dailyExpenses.toLocaleString(NUMBER_LOCALE, CURRENCY_FORMAT_OPTIONS)}
                 </span>
               </span>
             </div>
           </div>
 
-          <StatDivider />
-
           {/* Monthly */}
-          <div className="sm:pl-8 flex-1">
+          <div className="min-w-0 pl-3 sm:pl-8 sm:flex-1">
             <StatDisplay
               label="Месечна печалба"
               value={monthlyProfit}
               period={monthLabel}
               date={selectedDate}
             />
-            <div className="mt-3.5 flex flex-wrap items-center gap-2.5 text-xs text-stone-500">
-              <span className="inline-flex items-center gap-1 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
+            <div className="mt-1.5 sm:mt-3.5 flex flex-wrap items-center gap-1.5 sm:gap-2.5 text-[11px] sm:text-xs text-stone-500 leading-tight">
+              <span className="inline-flex items-center gap-1 bg-emerald-50 px-1.5 sm:px-2 py-0.5 rounded-md border border-emerald-200/60 max-w-full">
                 Приход:{' '}
-                <span className="text-emerald-700 font-semibold tabular-nums">
+                <span className="text-emerald-700 font-semibold tabular-nums truncate">
                   {getCurrencySymbol(selectedDate)}{monthlyIncome.toLocaleString(NUMBER_LOCALE, CURRENCY_FORMAT_OPTIONS)}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-1 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200/60">
+              <span className="inline-flex items-center gap-1 bg-rose-50 px-1.5 sm:px-2 py-0.5 rounded-md border border-rose-200/60 max-w-full">
                 Разход:{' '}
-                <span className="text-rose-700 font-semibold tabular-nums">
+                <span className="text-rose-700 font-semibold tabular-nums truncate">
                   {getCurrencySymbol(selectedDate)}{monthlyExpenses.toLocaleString(NUMBER_LOCALE, CURRENCY_FORMAT_OPTIONS)}
                 </span>
               </span>
@@ -204,13 +199,15 @@ export function DashboardClient(): React.ReactElement {
       </SectionCard>
 
       {/* ── Main Grid: Unified Form + Chart/List ─────────────────────── */}
-      <div className="mt-4 grid grid-cols-1 lg:grid-cols-5 gap-4">
+      <div className="mt-2.5 sm:mt-4 grid grid-cols-1 lg:grid-cols-5 gap-4">
         {/* LEFT: Quick Transaction Logger (2/5 width on desktop) */}
         <div className="lg:col-span-2 flex flex-col gap-4">
-          <ErrorBoundary fallback={null} actionName="DashboardRecapEntryCard">
-            <RecapEntryCard />
-          </ErrorBoundary>
-          <SectionCard title="Бързо въвеждане">
+          <div className="order-2 lg:order-1 empty:hidden">
+            <ErrorBoundary fallback={null} actionName="DashboardRecapEntryCard">
+              <RecapEntryCard />
+            </ErrorBoundary>
+          </div>
+          <SectionCard title="Бързо въвеждане" className="order-1 lg:order-2">
             <ErrorBoundary fallbackTitle="Неуспешно зареждане на формата" actionName="DashboardQuickTransactionForm">
               <QuickTransactionForm
                 initialTab={wantExpense ? 'expense' : 'income'}
@@ -238,6 +235,11 @@ export function DashboardClient(): React.ReactElement {
             </ErrorBoundary>
           </SectionCard>
         </div>
+      </div>
+
+      {/* ── Mobile-only Export Action Strip ──────────────────────────── */}
+      <div className="mt-4 flex justify-end sm:hidden">
+        <ExportDropdown />
       </div>
 
       {/* ── Below-the-fold PWA Install Card (0.00 above-the-fold CLS) ── */}

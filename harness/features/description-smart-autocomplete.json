@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "id": "description-smart-autocomplete",
+  "title": "0ms In-Memory Description Autocomplete Predicting Category & Flags",
+  "risk": "low",
+  "hasUiChanges": true,
+  "useTddTestAuthor": false,
+  "dependsOn": [
+    "decimal-input-math-strip"
+  ],
+  "lockedAt": "2026-12-30T17:47:34.598Z",
+  "contractHash": "d2cc7b9cce19e126217cdd00273d2102f7d11dc5a995b6c5e4aefa04f582bff6",
+  "goal": "Add a zero-latency in-memory description autocomplete engine in QuickTransactionForm backed exclusively by already-loaded Zustand store entries that suggests past descriptions and auto-predicts { category, flags } with full keyboard/touch support, zero DB queries, and zero localStorage financial persistence.",
+  "requiredOutputs": [
+    "Pure in-memory src/lib/descriptionAutocomplete.ts engine with unit tests in src/lib/descriptionAutocomplete.test.ts.",
+    "Accessible light-themed combobox popover on #quick-expense-desc and #quick-income-desc in QuickTransactionForm.tsx predicting { category, isWorkExpense, isWithKami, isWithOthers } for expenses and { isWorkIncome } for income.",
+    "Zero DB queries and zero localStorage financial data persistence (AGENTS.md §4 compliant).",
+    "Playwright E2E tests in e2e/quick-entry-ux.spec.ts with deterministic mocked past entries verifying prefix/substring matching, mouse/touch selection, keyboard ArrowDown+Enter selection, and auto-population of category and flag chips, plus full production build pass."
+  ],
+  "allowedPaths": [
+    "src/lib/descriptionAutocomplete.ts",
+    "src/lib/descriptionAutocomplete.test.ts",
+    "src/components/forms/QuickTransactionForm.tsx",
+    "src/components/forms/QuickTransactionForm.test.tsx",
+    "e2e/quick-entry-ux.spec.ts",
+    "CHANGELOG.md",
+    "ARCHITECTURE.md"
+  ],
+  "requiresBuild": true,
+  "requiresGraphUpdate": true,
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Build pure 0ms description autocomplete and prediction engine",
+      "complexity": "standard",
+      "description": "Create src/lib/descriptionAutocomplete.ts aggregating in-memory ExpenseEntry and IncomeEntry arrays into ranked suggestion indexes that predict modal category and boolean flags, with thorough Vitest unit tests.",
+      "requiredFeatures": [
+        "Export normalizeDescriptionKey(text: string): string that trims, collapses internal whitespace, and lowercases (Cyrillic + Latin safe).",
+        "Export buildExpenseSuggestions(entries: ExpenseEntry[]): ExpenseSuggestion[] grouping non-empty descriptions by normalized key, preserving latest display casing, total count, lastDate, modal category (tie-broken by most recent entry), and modal boolean flags (isWorkExpense, isWithKami, isWithOthers — true when >= 50% of occurrences had the flag, tie-broken by most recent).",
+        "Rank suggestions by a recency-weighted frequency score so recent frequent habits surface ahead of stale one-offs.",
+        "Export filterExpenseSuggestions(index: ExpenseSuggestion[], query: string, limit = 5): ExpenseSuggestion[] returning top 4 frequent/recent quick-picks when query is blank, and prefix matches strictly before substring matches when query is non-empty.",
+        "Export buildIncomeSuggestions(entries: IncomeEntry[]) and filterIncomeSuggestions(...) predicting { description, isWorkIncome, count, lastDate } with the same ranking and matching rules.",
+        "Write comprehensive unit tests in src/lib/descriptionAutocomplete.test.ts covering empty arrays, whitespace/case deduplication, Cyrillic/Latin prefix-before-substring ordering, modal category/flag prediction, and recency tie-breaking."
+      ],
+      "expectedOutput": "src/lib/descriptionAutocomplete.ts and src/lib/descriptionAutocomplete.test.ts pass Vitest with zero external dependencies.",
+      "filesLikelyTouched": [
+        "src/lib/descriptionAutocomplete.ts",
+        "src/lib/descriptionAutocomplete.test.ts"
+      ],
+      "tests": [
+        {
+          "id": "T1-unit",
+          "type": "unit",
+          "command": "npx vitest run src/lib/descriptionAutocomplete.test.ts",
+          "expected": "All descriptionAutocomplete unit tests pass.",
+          "tested": false,
+          "status": "failing"
+        }
+      ],
+      "tested": false,
+      "status": "failing"
+    },
+    {
+      "id": "T2",
+      "title": "Integrate accessible combobox autocomplete into QuickTransactionForm",
+      "complexity": "standard",
+      "description": "Wire memoized suggestion indexes from useFinancialStore into #quick-expense-desc and #quick-income-desc in QuickTransactionForm.tsx with keyboard and touch selection that auto-fills description, category, and flag chips.",
+      "requiredFeatures": [
+        "Read expenseEntries and incomeEntries from useFinancialStore with defensive fallback (?? []) so mocked unit tests without those keys never crash; memoize indexes with useMemo (0ms in-memory, 0 DB calls, 0 localStorage writes).",
+        "Render a light-only combobox listbox (role='listbox', aria-label='Предложения за описание', rounded-xl border border-stone-200/80 bg-white shadow-lg) below #quick-expense-desc and #quick-income-desc when focused and at least 1 suggestion matches (render nothing when entries are empty or 0 matches).",
+        "Each option (role='option', aria-selected) displays the description, category label (CATEGORY_BG_MAP[s.category] for expenses), subtle pills for active predicted flags ('Работни', 'Kami', 'С Други' / 'Работен приход'), and a subtle tabular-nums frequency badge ('×N').",
+        "Support full keyboard navigation (ArrowDown, ArrowUp, Enter selects highlighted option without prematurely submitting the form, Escape closes listbox) and touch-safe pointer selection (onPointerDown={(e) => e.preventDefault()} so mobile taps register before input blur).",
+        "Selecting an expense suggestion sets description, category, isWorkExpense, isWithKami, and isWithOthers via setExpenseValue while leaving all fields immediately editable before submit; selecting an income suggestion sets description and isWorkIncome.",
+        "Update QuickTransactionForm.test.tsx with mock expenseEntries/incomeEntries tests verifying suggestion display, click selection auto-filling category and flags, keyboard ArrowDown+Enter selection, Escape dismissal, and empty-history safety."
+      ],
+      "expectedOutput": "Typing or focusing description in QuickTransactionForm offers instant 0ms suggestions and auto-fills category and flags on selection; all Vitest tests pass.",
+      "filesLikelyTouched": [
+        "src/components/forms/QuickTransactionForm.tsx",
+        "src/components/forms/QuickTransactionForm.test.tsx"
+      ],
+      "tests": [
+        {
+          "id": "T2-unit",
+          "type": "unit",
+          "command": "npx vitest run src/components/forms/QuickTransactionForm.test.tsx src/lib/descriptionAutocomplete.test.ts",
+          "expected": "All QuickTransactionForm and descriptionAutocomplete unit tests pass.",
+          "tested": false,
+          "status": "failing"
+        }
+      ],
+      "tested": false,
+      "status": "failing"
+    },
+    {
+      "id": "T3",
+      "title": "Add Playwright E2E coverage for 0ms autocomplete and full regression suite",
+      "complexity": "standard",
+      "description": "Extend e2e/quick-entry-ux.spec.ts with deterministic mocked past-transaction routes verifying instant autocomplete filtering, click and keyboard selection, auto-prediction of category and flag chips, and zero regressions across dashboard and export specs.",
+      "requiredFeatures": [
+        "Intercept Supabase REST GET calls (or seed deterministic mock response for expense_entries/income_entries) in e2e/quick-entry-ux.spec.ts so tests run reliably offline/without mutating live Supabase data.",
+        "Verify typing a Cyrillic or Latin prefix in #quick-expense-desc displays the listbox with matching past description, category label, and predicted flag badge(s).",
+        "Verify clicking a suggestion populates #quick-expense-desc, selects the predicted category in #quick-expense-category, and sets aria-pressed='true' on the predicted flag chip(s) (e.g., Kami / Работни).",
+        "Verify keyboard ArrowDown + Enter selects a suggestion without submitting the form prematurely, and Escape closes the listbox.",
+        "Update CHANGELOG.md (and ARCHITECTURE.md if new lib helpers are documented) per AGENTS.md §8."
+      ],
+      "expectedOutput": "Full Playwright suite (quick-entry-ux, dashboard, export), npm run validate, and npm run build all pass cleanly.",
+      "filesLikelyTouched": [
+        "e2e/quick-entry-ux.spec.ts",
+        "CHANGELOG.md",
+        "ARCHITECTURE.md"
+      ],
+      "tests": [
+        {
+          "id": "T3-e2e",
+          "type": "e2e-mocked",
+          "command": "npx playwright test e2e/quick-entry-ux.spec.ts e2e/dashboard.spec.ts e2e/export.spec.ts",
+          "expected": "All Playwright E2E tests pass on chromium and mobile-chrome.",
+          "tested": false,
+          "status": "failing"
+        }
+      ],
+      "tested": false,
+      "status": "failing"
+    }
+  ],
+  "featureVerification": [
+    {
+      "id": "FV-validate",
+      "type": "validate",
+      "command": "npm run validate",
+      "expected": "ESLint (--max-warnings=0), tsc --noEmit, Vitest, and check:rls all pass.",
+      "tested": false,
+      "status": "failing"
+    },
+    {
+      "id": "FV-build",
+      "type": "build",
+      "command": "npm run build",
+      "expected": "Next.js production build succeeds with 0 errors.",
+      "tested": false,
+      "status": "failing"
+    },
+    {
+      "id": "FV-e2e",
+      "type": "e2e-mocked",
+      "command": "npx playwright test e2e/quick-entry-ux.spec.ts e2e/dashboard.spec.ts e2e/export.spec.ts",
+      "expected": "All Playwright E2E tests pass on Desktop Chrome and Pixel 5 mobile-chrome.",
+      "tested": false,
+      "status": "failing"
+    }
+  ],
+  "runtime": {
+    "status": "failing",
+    "tested": false,
+    "attempts": 0,
+    "reviewRounds": 0,
+    "branch": null,
+    "baseCommit": null,
+    "mergedCommit": null,
+    "lastErrorFingerprint": null,
+    "blockedReason": null,
+    "updatedAt": null
+  }
+}
