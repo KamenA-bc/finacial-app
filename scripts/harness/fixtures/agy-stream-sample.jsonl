@@ -1,0 +1,4 @@
+{"event":"init","conversation_id":"conv-sample-0001","init":{"model":"gemini-helium-low","cwd":"d:\\antigravity_projects\\financial-app"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"O"}}
+{"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"K","usage":{"input_tokens":120,"output_tokens":4,"thinking_tokens":10,"cache_read_tokens":0,"total_tokens":134}}}
+{"event":"result","result":{"status":"SUCCESS","response":"OK","duration_seconds":1.78,"num_turns":1,"usage":{"input_tokens":120,"output_tokens":4,"thinking_tokens":10,"cache_read_tokens":0,"total_tokens":134}}}

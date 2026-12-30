@@ -1,6 +1,6 @@
 ---
 name: plan-feature
-description: Breaks a feature request or roadmap batch into small, strictly testable JSON contracts in harness/features/<id>.json + harness/queue.json, runs a 3-angle critique (Architect, QA/Edge Cases, Security), and stops for human review and locking via lock-feature.mjs.
+description: Breaks a feature request or roadmap batch into small, strictly testable JSON contracts in harness/features/<id>.json + harness/queue.json, runs a 3-angle critique (Architect, QA/Edge Cases, Security), locks contracts via lock-feature.mjs, and proceeds autonomously unless human draft review was requested.
 ---
 
 # Plan Feature (Harness Initializer Skill)
@@ -17,7 +17,8 @@ Use this skill whenever the user wants to break down a new feature (or batch of 
    - `harness/prompts/planner.md`
    - `graphify-out/GRAPH_REPORT.md` (and `ARCHITECTURE.md` if touching routes/tables/store)
 2. **Decompose into small, independent features:**
-   - Each feature gets `harness/features/<id>.json` with 1–5 small tasks.
+   - Each feature gets `harness/features/<id>.json` with 1–5 small tasks. Include a crisp **Behavioral & Visual Acceptance Spec** per task (explicit user flows, empty/loading/error states, 360–430px mobile ergonomics, observable assertions).
+   - Scope `allowedPaths` generously enough to cover necessary shared `src/types/` or `src/lib/` files (avoiding hacky duplication), while keeping sensitive paths (`supabase/`, `src/proxy.ts`, `AuthProvider.tsx`, `src/app/api/`, `transactionStore.ts`, `next.config.ts`) strictly minimal and flagged `risk: "high"`.
    - Assign `complexity` per task honestly: `"trivial"` (copy/label/isolated CSS only), `"standard"` (component/hook/unit test), `"complex"` (auth/`proxy.ts`, RLS/migrations, `transactionStore.ts` races, QR/PDF/crypto).
    - Set `risk: "high"` whenever touching `supabase/`, `src/proxy.ts`, `AuthProvider.tsx`, `src/app/api/`, `src/store/transactionStore.ts`, or `next.config.ts`.
    - Set `hasUiChanges: true` for visible UI changes.

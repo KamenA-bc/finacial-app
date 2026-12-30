@@ -17,6 +17,7 @@ import {
 } from './contract-guard.mjs';
 import {
   getRepoRoot,
+  gitExec,
   isMainModule,
   parseArgs,
   readJson,
@@ -184,7 +185,37 @@ if (isMainModule(import.meta.url)) {
     writeJsonAtomic(fPath, f);
     featureMap.set(id, f);
     syncQueue(queuePath, featureMap);
+
+    // Clean up stale runtime state & handoff artifacts for the unblocked feature.
+    const runtimeRunDir = path.join(repoRoot, 'harness', 'runtime', 'runs', id);
+    for (const staleFile of ['tdd-lock.json', 'resume-state.json']) {
+      const target = path.join(runtimeRunDir, staleFile);
+      if (fs.existsSync(target)) {
+        fs.rmSync(target, { force: true });
+      }
+    }
+    const handoffPath = path.join(repoRoot, 'harness', 'runtime', 'handoffs', id, 'handoff.md');
+    if (fs.existsSync(handoffPath)) {
+      fs.rmSync(handoffPath, { force: true });
+    }
+
     console.log(`Unblocked ${id} -> failing`);
+    if (flags['commit-unblock']) {
+      const relFeaturePath = `harness/features/${id}.json`;
+      const addRes = gitExec(['add', '--', relFeaturePath], { cwd: repoRoot });
+      if (!addRes.ok) {
+        console.error(`lock-feature: failed to stage ${relFeaturePath}: ${addRes.stderr.trim()}`);
+        process.exit(1);
+      }
+      const commitRes = gitExec(['commit', '-m', `chore(harness): unblock ${id}`], { cwd: repoRoot });
+      if (!commitRes.ok) {
+        console.error(`lock-feature: failed to commit ${relFeaturePath}: ${commitRes.stderr.trim()}`);
+        process.exit(1);
+      }
+      console.log(`Committed ${relFeaturePath}`);
+    } else {
+      console.log(`Reminder: commit harness/features/${id}.json (and harness/queue.json if tracked) on main before re-running the orchestrator.`);
+    }
     process.exit(0);
   }
 

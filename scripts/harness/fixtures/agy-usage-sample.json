@@ -1,0 +1,44 @@
+{
+  "status": "SUCCESS",
+  "command": {
+    "name": "usage",
+    "data": {
+      "groups": [
+        {
+          "name": "Gemini Models",
+          "buckets": [
+            {
+              "id": "gemini-weekly",
+              "window": "weekly",
+              "remaining_fraction": 0.309,
+              "reset_time": "2026-12-30T18:17:43Z"
+            },
+            {
+              "id": "gemini-5h",
+              "window": "5h",
+              "remaining_fraction": 0.718,
+              "reset_time": "2026-12-30T18:27:44Z"
+            }
+          ]
+        },
+        {
+          "name": "Claude and GPT models",
+          "buckets": [
+            {
+              "id": "3p-weekly",
+              "window": "weekly",
+              "remaining_fraction": 0,
+              "reset_time": "2027-01-05T13:20:54Z"
+            },
+            {
+              "id": "3p-5h",
+              "window": "5h",
+              "disabled": true,
+              "remaining_fraction": 1
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

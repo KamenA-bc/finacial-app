@@ -7,18 +7,18 @@ This harness turns feature requests into **locked, testable JSON contracts** exe
 ## Core Design
 
 1. **Zero-LLM Orchestrator:** `scripts/harness/orchestrator.mjs` is plain Node.js code with zero chat context. It cannot overload or forget the goal across 5, 50, or 500 sessions.
-2. **Depth-1 Fresh Sessions:** Every `Test-Author`, `Coder`, `Diff Reviewer`, `Security Reviewer`, and `UI Reviewer` runs in a brand-new `agy.exe -p` process that exits when done.
+2. **Depth-1 Fresh Sessions:** Every `Test-Author`, `Coder`, `Diff Reviewer`, `Security Reviewer`, and `UI Reviewer` runs in a brand-new `agy.exe -p` process using native `stream-json`, `--json-schema`, `--effort xhigh`, and `--no-server`, and exits when done.
 3. **Immutable-Once-Locked Contracts:** `harness/features/<id>.json` starts with `tested: false` and `status: "failing"`. Once locked via `scripts/harness/lock-feature.mjs`, SHA-256 `contractHash` freezes requirements, `allowedPaths`, and test specs. Only `orchestrator.mjs` may transition `failing -> passing | blocked`.
 4. **Per-Feature Audit Trail + Tiny Rollup:**
    - `harness/runs/<id>/summary.md` — plain-language change summary + High-Risk Spotlight.
-   - `harness/runs/<id>/handoff.md` — capped (<=80 lines) next-session handover note + gotchas ("signs").
+   - `harness/runtime/handoffs/<id>/handoff.md` — canonical, git-ignored, capped (`<=80` lines) next-session handover note + gotchas ("signs").
    - `harness/runs/<id>/sessions.jsonl` — append-only structured attempt log.
-   - `harness/runs/<id>/review.json`, `security-review.json`, `ui-review.json` — validated verdicts.
+   - `harness/runs/<id>/review.json`, `security-review.json`, `ui-review.json` — validated verdicts (UI reviewer receives `390x844` and `1280x800` Playwright screenshots + `console-errors.json` when available).
    - `harness/progress.md` — capped (<=120 lines) rolling global board.
    - `harness/MORNING_REPORT.md` — git-ignored plain-language morning dashboard with rollback commands.
-5. **Two-Layer Guardrails:**
+5. **Two-Layer Guardrails & v2 Endurance:**
    - **Layer 1 (`.agents/hooks.json` -> `scripts/harness/hook-guard.mjs`):** Fast advisory block (active **only** when `HARNESS_RUN_ID` is set; normal interactive chat is unaffected). Antigravity workspace `PreToolUse` hooks **fail open** on crash/timeout.
-   - **Layer 2 (`scripts/harness/*`):** Fail-closed Node.js checks executed **outside** the agent after every session (`contract-guard`, `scope-guard`, `floor-guard`, `finish-task`, `orchestrator`).
+   - **Layer 2 (`scripts/harness/*`):** Fail-closed Node.js checks executed **outside** the agent after every session (`contract-guard`, `scope-guard`, `floor-guard`, `finish-task`, `orchestrator`), including orchestrator-owned commits, native `agy usage --json` quota probing, crash-safe `--resume`, `1x` flake retry + baseline-`main` comparison, and an optional `--discover` hygiene loop.
 
 ---
 

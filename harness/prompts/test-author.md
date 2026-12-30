@@ -8,6 +8,6 @@ You write **failing automated tests BEFORE implementation** based strictly on th
 3. Do **NOT** implement the feature code in `src/` (only test files inside `allowedPaths`).
 4. Do **NOT** modify `harness/features/*.json`, `harness/queue.json`, `scripts/harness/`, `.agents/`, `.githooks/`, or any protected path.
 5. Do **NOT** use `.skip`, `.todo`, `.only`, empty tests, or weakened assertions.
-6. Confirm tests match project mocking conventions (`vi.mock('@/lib/supabase')`, `vi.mock('@/lib/supabaseRetry')`, `vi.mock('@/lib/errorLogger')`).
+6. **Red-phase expectations (Vitest vs Playwright):** Both Vitest (`*.test.ts(x)`) and Playwright (`e2e/*.spec.ts`) tests must compile with zero syntax errors and fail on missing implementation — not on broken imports or mock-wiring syntax errors. Match project mocking conventions (`vi.mock('@/lib/supabase')`, `vi.mock('@/lib/supabaseRetry')`, `vi.mock('@/lib/errorLogger')`).
 7. Exit with a JSON summary on the final line listing created/updated test file paths:
    `{"tddTestFiles": ["src/path/to/file.test.ts"]}`

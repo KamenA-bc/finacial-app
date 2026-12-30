@@ -6,6 +6,7 @@
  */
 import path from 'node:path';
 import {
+  NEVER_ALLOWED_PATTERNS,
   getRepoRoot,
   git,
   isMainModule,
@@ -15,17 +16,6 @@ import {
   readJson,
   toPosixPath,
 } from './utils.mjs';
-
-const NEVER_ALLOWED_PATTERNS = [
-  '.env',
-  '.env.*',
-  'harness/features/',
-  'harness/queue.json',
-  'harness/config.json',
-  'harness/PROJECT_GOAL.md',
-  'harness/schemas/',
-  'harness/prompts/',
-];
 
 export function collectChangedFiles(repoRoot, baseRef = 'main') {
   const mergeBase = git(['merge-base', baseRef, 'HEAD'], { cwd: repoRoot })?.trim();
@@ -51,13 +41,17 @@ export function collectChangedFiles(repoRoot, baseRef = 'main') {
   return { ok: true, error: null, files: Array.from(set).sort() };
 }
 
-export function checkScope({ files, feature, config, role = 'coder', allowGraphReport = true }) {
+export function checkScope({ files, feature, config, role = 'coder', allowGraphReport = true, tddModifiedFiles = null }) {
   const violations = [];
   const allowedPaths = feature.allowedPaths ?? [];
   const protectedPaths = config.protectedPaths ?? [];
   const lockfilePaths = config.lockfilePaths ?? [];
+  const highRiskPaths = config.highRiskPaths ?? [];
   const tddLocked = new Set((feature.runtime?.tddLockedTests ?? []).map(toPosixPath));
+  const tddModifiedSet = tddModifiedFiles !== null ? new Set(Array.from(tddModifiedFiles, toPosixPath)) : null;
   const ownRunPrefix = `harness/runs/${feature.id}/`;
+  const isSoftScope = feature.softScope === true || allowedPaths.some((p) => toPosixPath(p) === 'src/**');
+  const explicitNonBroad = allowedPaths.filter((p) => toPosixPath(p) !== 'src/**');
 
   for (const rawFile of files) {
     const file = toPosixPath(rawFile);
@@ -74,12 +68,7 @@ export function checkScope({ files, feature, config, role = 'coder', allowGraphR
       continue;
     }
 
-    // 2. Allow concise handover docs strictly inside this feature's own run directory.
-    if (file === `${ownRunPrefix}handoff.md` || file === `${ownRunPrefix}summary.md`) {
-      continue;
-    }
-
-    // 3. Disallow modifying another feature's run folder or harness contracts/config.
+    // 2. Disallow modifying another feature's run folder or harness contracts/config.
     if (NEVER_ALLOWED_PATTERNS.some((p) => matchesPattern(file, p))) {
       violations.push({ rule: 'harness-control-file', file, reason: 'Workers cannot modify harness contracts, queue, config, schemas, or prompts.' });
       continue;
@@ -89,23 +78,28 @@ export function checkScope({ files, feature, config, role = 'coder', allowGraphR
       continue;
     }
 
-    // 4. Optional auto-generated graph report refresh.
+    // 3. Optional auto-generated graph report refresh.
     if (allowGraphReport && file === 'graphify-out/GRAPH_REPORT.md') {
       continue;
     }
 
-    // 5. Protected paths and lockfiles require explicit allowlist entry.
+    // 4. Protected paths, high-risk paths (in softScope), and lockfiles require explicit allowlist entry.
     const explicitlyAllowed = allowedPaths.some((p) => matchesPattern(file, p));
-    if (protectedPaths.some((p) => matchesPattern(file, p)) && !explicitlyAllowed) {
+    const explicitlyAllowedNonBroad = explicitNonBroad.some((p) => matchesPattern(file, p));
+    if (protectedPaths.some((p) => matchesPattern(file, p)) && !(isSoftScope ? explicitlyAllowedNonBroad : explicitlyAllowed)) {
       violations.push({ rule: 'protected-path', file, reason: 'Protected path is not explicitly listed in feature.allowedPaths.' });
       continue;
     }
-    if (lockfilePaths.some((p) => matchesPattern(file, p)) && !explicitlyAllowed) {
+    if (isSoftScope && highRiskPaths.some((p) => matchesPattern(file, p)) && !explicitlyAllowedNonBroad) {
+      violations.push({ rule: 'high-risk-path', file, reason: 'High-risk path requires explicit entry in feature.allowedPaths under softScope.' });
+      continue;
+    }
+    if (lockfilePaths.some((p) => matchesPattern(file, p)) && !(isSoftScope ? explicitlyAllowedNonBroad : explicitlyAllowed)) {
       violations.push({ rule: 'lockfile-protected', file, reason: 'Dependency manifest/lockfile is not explicitly listed in feature.allowedPaths.' });
       continue;
     }
 
-    // 6. Test-Author may edit only test files within allowedPaths.
+    // 5. Test-Author may edit only test files within allowedPaths.
     if (role === 'test-author') {
       const isTestFile = /\.(test|spec)\.(ts|tsx|js|jsx|mjs)$/.test(file);
       if (!isTestFile) {
@@ -114,13 +108,13 @@ export function checkScope({ files, feature, config, role = 'coder', allowGraphR
       }
     }
 
-    // 7. Coder cannot edit TDD-locked tests.
-    if (role === 'coder' && tddLocked.has(file)) {
+    // 6. Coder cannot edit TDD-locked tests.
+    if (role === 'coder' && tddLocked.has(file) && (tddModifiedSet === null || tddModifiedSet.has(file))) {
       violations.push({ rule: 'tdd-test-locked', file, reason: 'Test file is locked by Test-Author TDD phase; implement code to make it pass without editing the test.' });
       continue;
     }
 
-    // 8. Must match feature.allowedPaths.
+    // 7. Must match feature.allowedPaths.
     if (!explicitlyAllowed) {
       violations.push({ rule: 'outside-allowed-paths', file, reason: `File is outside allowedPaths for feature "${feature.id}".` });
     }

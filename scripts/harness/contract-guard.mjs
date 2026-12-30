@@ -170,6 +170,13 @@ export function validateFeatureSchema(feature) {
   } else {
     feature.featureVerification.forEach((c, ci) => validateCheck(c, `featureVerification[${ci}]`, errors));
   }
+  if (
+    feature.lockedAt !== null &&
+    feature.lockedAt !== undefined &&
+    (typeof feature.lockedAt !== 'string' || Number.isNaN(Date.parse(feature.lockedAt)))
+  ) {
+    errors.push('lockedAt must be null or a valid ISO timestamp string');
+  }
   if (!feature.runtime || typeof feature.runtime !== 'object') {
     errors.push('runtime must be an object');
   } else {
@@ -185,6 +192,36 @@ export function validateFeatureSchema(feature) {
     if (!Number.isInteger(feature.runtime.reviewRounds) || feature.runtime.reviewRounds < 0) {
       errors.push('runtime.reviewRounds: must be integer >= 0');
     }
+  }
+  return errors;
+}
+
+export function validateQueueSchema(queue) {
+  const errors = [];
+  if (!queue || typeof queue !== 'object') {
+    return ['Queue must be a JSON object'];
+  }
+  if (queue.schemaVersion !== 1) {
+    errors.push('schemaVersion must be 1');
+  }
+  if (!Array.isArray(queue.features)) {
+    errors.push('features must be an array');
+  } else {
+    const seenIds = new Set();
+    queue.features.forEach((item, idx) => {
+      const label = `features[${idx}]`;
+      if (!item || typeof item !== 'object') {
+        errors.push(`${label}: must be an object`);
+        return;
+      }
+      if (typeof item.id !== 'string' || item.id.trim().length === 0) {
+        errors.push(`${label}.id: must be a non-empty string`);
+      } else if (seenIds.has(item.id)) {
+        errors.push(`${label}.id: duplicate feature id "${item.id}"`);
+      } else {
+        seenIds.add(item.id);
+      }
+    });
   }
   return errors;
 }

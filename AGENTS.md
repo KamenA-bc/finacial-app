@@ -17,7 +17,8 @@ Produce modular, strictly typed, high-performance code with lean context and zer
 | Task | Command |
 | :--- | :--- |
 | Dev server | `npm run dev` (use `npm run dev:https` for camera/QR testing; needs `certificates/`) |
-| Full validation | `npm run validate` (`eslint --max-warnings=0` + `tsc --noEmit` + vitest + `check:rls`) |
+| Full validation | `npm run validate` (`eslint --max-warnings=0` + `tsc --noEmit` + vitest + `check:rls` + `test:harness:unit`) |
+| Harness tests (full) | `npm run test:harness` (runs all `scripts/harness/*.test.mjs`; unit subset is `npm run test:harness:unit`) |
 | RLS migration check | `npm run check:rls` (validates `supabase/migrations/*.sql`; tested via `node --test scripts/check-rls-migrations.test.mjs`) |
 | Production build | `npm run build` (required for route, config, CSP and RSC-boundary changes) |
 | E2E | `npm run test:e2e` (needs a real Supabase test project; not run in CI) |
@@ -51,9 +52,8 @@ When `scripts/harness/orchestrator.mjs` runs a worker with `HARNESS_RUN_ID` set 
 
 Never leave `Model` unset or pass `"inherit"` on `invoke_subagent` (except `TypeName: "browser"`, which has its own default). Always match `harness/config.json` / `scripts/harness/model-router.mjs`:
 - **trivial** (docs, copy, isolated CSS): `Gemini Helium (Low)`
-- **standard** (UI components, hooks, tests, non-high-risk features): `Gemini Helium (Medium)`
-- **complex / high-risk** (auth, `proxy.ts`, RLS/migrations, `transactionStore.ts`, security reviews): `Gemini Neon (High)`
-- **reviewers**: `Gemini Helium (Medium)` for low/medium-risk diffs; `Gemini Neon (High)` for `high`-risk or security audits.
+- **standard** (non-UI utilities, hooks, unit tests): `Gemini Helium (Medium)`
+- **UI craft / complex / high-risk / reviewers** (visible UI components, auth, `proxy.ts`, RLS/migrations, `transactionStore.ts`, diff/UI/security reviews): `Gemini Neon (High)` (or `Gemini Helium (Medium)` only for trivial doc/lint reviews).
 
 Enforced at Layer 1 by `.agents/hooks.json` → `scripts/harness/hook-guard.mjs`.
 
@@ -102,7 +102,7 @@ Visual and tactile bar: Linear / Apple / Stripe. Details and examples live in th
 - **Graph scope & known limits:** `.graphifyignore` intentionally excludes configs, docs, changelogs, `*.test.ts(x)`, and `e2e/` to keep the graph focused on runtime code and SQL migrations. Graphify does not link `.from('<table>')` calls to SQL table nodes or `fetch('/api/...')` callers to route handlers, skips `src/app/globals.css`, and reports two AST self-loop false positives in `src/lib/pdfExport.ts` (`setTextColor`, `roundedRect` calling `ctx.doc.*`). Verify SQL/API wiring directly in source.
 - **Tier 1:** open the target files directly.
 - Keep source context under ~2,000 lines per task.
-- When adding, removing, or rewiring files/symbols in `src/` or `supabase/`, run `npm run graph:update` and commit the updated report.
+- When adding, removing, or rewiring files/symbols in `src/` or `supabase/`, `GRAPH_REPORT.md` refresh is auto-handled in pre-commit and advisory in CI (you can also run `npm run graph:update` manually).
 
 ## 8. Definition of Done
 
