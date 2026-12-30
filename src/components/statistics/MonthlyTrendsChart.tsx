@@ -194,7 +194,10 @@ export const MonthlyTrendsChart = ({
                 </div>
 
                 {/* Mobile: scrollable, taller, no tooltip (no stuck selections) */}
-                <div className="sm:hidden overflow-x-auto -mx-2 px-2 pb-2">
+                <div
+                    data-no-tab-swipe="true"
+                    className="sm:hidden overflow-x-auto -mx-2 px-2 pb-2"
+                >
                     <div style={{ width: 750, height: 340 }}>
                         <ResponsiveContainer width="100%" height="100%">
                             <ChartContent year={year} data={data} showTooltip={false} />

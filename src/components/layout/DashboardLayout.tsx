@@ -18,15 +18,20 @@ import { useAuth } from '@/components/auth/AuthProvider';
 import { StatusNotification } from '@/components/ui/StatusNotification';
 import { ExportModal } from '@/components/ui/ExportModal';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
-import {
-    consumePendingSlideDirection,
-    getSlideDirectionBetweenRoutes,
-    setPendingSlideDirection,
-    useTabSwipeNavigation,
-} from '@/hooks/useTabSwipeNavigation';
+import { TAB_ROUTES } from '@/lib/tabPager';
 
-interface DashboardLayoutProps {
+export interface DashboardLayoutProps {
     children: React.ReactNode;
+    /** Enables fixed 100dvh shell with 3-panel horizontal pager & sliding bottom-tab indicator on mobile. */
+    isPagerMode?: boolean;
+    /** Active tab index (0 = Табло, 1 = История, 2 = Статистика) when in pager mode. */
+    activeTabIndex?: number;
+    /** Ref attached to the GPU-only sliding emerald bottom-tab indicator pill. */
+    tabIndicatorRef?: React.RefObject<HTMLDivElement | null>;
+    /** Called when user taps one of the 3 main tabs in pager mode. */
+    onSelectTab?: (index: number) => void;
+    /** Notifies parent pager when overlays (profile popover, Още sheet, Export modal) lock gestures. */
+    onOverlayOpenChange?: (isOpen: boolean) => void;
 }
 
 function getUserDisplayName(
@@ -59,17 +64,42 @@ function getUserInitials(displayName: string, email?: string | null): string {
     return 'П';
 }
 
+const NAV_ITEMS = [
+    {
+        href: TAB_ROUTES[0],
+        label: 'Табло',
+        icon: <AppIcon icon={DashboardSquare01Icon} size={14} />,
+        mobileIcon: <AppIcon icon={DashboardSquare01Icon} size={18} />,
+    },
+    {
+        href: TAB_ROUTES[1],
+        label: 'История',
+        icon: <AppIcon icon={Time02Icon} size={14} />,
+        mobileIcon: <AppIcon icon={Time02Icon} size={18} />,
+    },
+    {
+        href: TAB_ROUTES[2],
+        label: 'Статистика',
+        icon: <AppIcon icon={Analytics01Icon} size={14} />,
+        mobileIcon: <AppIcon icon={Analytics01Icon} size={18} />,
+    },
+] as const;
+
 /**
  * Responsive shell for the app:
  * - Desktop (`sm:+`): inline top header navigation + email + sign-out button.
- * - Mobile (`< sm`): clean header with page title + profile avatar ring popover
+ * - Mobile (`< sm`): clean header with page title + 44px profile avatar ring
  *   (name, email, sign-out only), persistent bottom tab bar (`Табло`, `История`,
- *   `Статистика`, `Още`), minimal `Още` sheet (`Експорт на данни` only),
- *   centered `ExportModal` locking background interaction, and deliberate
- *   horizontal swipe navigation between main tabs.
+ *   `Статистика`, `Още`) with continuous sliding emerald indicator pill in pager mode,
+ *   minimal `Още` sheet (`Експорт на данни` only), and centered `ExportModal`.
  */
 export const DashboardLayout = ({
     children,
+    isPagerMode = false,
+    activeTabIndex,
+    tabIndicatorRef,
+    onSelectTab,
+    onOverlayOpenChange,
 }: DashboardLayoutProps): React.ReactElement => {
     const { user, signOut } = useAuth();
     const pathname = usePathname();
@@ -81,44 +111,27 @@ export const DashboardLayout = ({
     const profilePopoverRef = useRef<HTMLDivElement>(null);
     const avatarBtnRef = useRef<HTMLButtonElement>(null);
     const moreBtnRef = useRef<HTMLButtonElement>(null);
-    const mainRef = useRef<HTMLElement>(null);
     const isBackgroundLocked = isExportModalOpen || isMoreOpen;
+    const isAnyOverlayOpen = isProfileOpen || isMoreOpen || isExportModalOpen;
 
     useBodyScrollLock(isMoreOpen);
 
-    // Apply GPU-only directional slide-in class directly on DOM (zero re-render, no lingering transform)
     useEffect(() => {
-        const dir = consumePendingSlideDirection();
-        const el = mainRef.current;
-        if (!dir || !el) return;
-
-        const cls = dir === 'left' ? 'animate-tab-in-right' : 'animate-tab-in-left';
-        el.classList.add(cls);
-
-        const cleanup = (): void => {
-            el.classList.remove(cls);
-        };
-        el.addEventListener('animationend', cleanup, { once: true });
-        const timer = setTimeout(cleanup, 280);
-
-        return () => {
-            clearTimeout(timer);
-            el.removeEventListener('animationend', cleanup);
-            el.classList.remove(cls);
-        };
-    }, [pathname]);
+        onOverlayOpenChange?.(isAnyOverlayOpen);
+    }, [isAnyOverlayOpen, onOverlayOpenChange]);
 
     const displayName = getUserDisplayName(user);
     const initials = getUserInitials(displayName, user?.email);
 
-    const navLinks = [
-        { href: '/', label: 'Табло', icon: <AppIcon icon={DashboardSquare01Icon} size={14} />, mobileIcon: <AppIcon icon={DashboardSquare01Icon} size={18} /> },
-        { href: '/history', label: 'История', icon: <AppIcon icon={Time02Icon} size={14} />, mobileIcon: <AppIcon icon={Time02Icon} size={18} /> },
-        { href: '/statistics', label: 'Статистика', icon: <AppIcon icon={Analytics01Icon} size={14} />, mobileIcon: <AppIcon icon={Analytics01Icon} size={18} /> },
-    ];
+    const resolvedActiveIndex =
+        typeof activeTabIndex === 'number' && activeTabIndex >= 0
+            ? activeTabIndex
+            : Math.max(
+                  0,
+                  NAV_ITEMS.findIndex((link) => link.href === pathname)
+              );
 
-    const currentTitle =
-        navLinks.find((link) => link.href === pathname)?.label ?? 'Табло';
+    const currentTitle = NAV_ITEMS[resolvedActiveIndex]?.label ?? 'Табло';
 
     // Close overlays cleanly on Escape
     useEffect(() => {
@@ -152,18 +165,16 @@ export const DashboardLayout = ({
         return () => document.removeEventListener('pointerdown', handlePointerOutside);
     }, [isProfileOpen]);
 
-    // Responsive horizontal swipe navigation with live drag feedback between /, /history, /statistics
-    useTabSwipeNavigation({
-        pathname,
-        disabled: isProfileOpen || isMoreOpen || isExportModalOpen,
-        contentRef: mainRef,
-    });
-
-    const handleTabLinkClick = (targetHref: string): void => {
+    const handleTabClick = (
+        e: React.MouseEvent<HTMLAnchorElement>,
+        idx: number
+    ): void => {
         setIsProfileOpen(false);
         setIsMoreOpen(false);
-        const dir = getSlideDirectionBetweenRoutes(pathname, targetHref);
-        if (dir) setPendingSlideDirection(dir);
+        if (onSelectTab) {
+            e.preventDefault();
+            onSelectTab(idx);
+        }
     };
 
     const openExportFromMore = useCallback((): void => {
@@ -179,13 +190,26 @@ export const DashboardLayout = ({
         }, 0);
     }, []);
 
+    const rootClassName = isPagerMode
+        ? 'fixed inset-0 flex flex-col bg-[#faf9f7] overflow-hidden sm:static sm:block sm:min-h-dvh sm:overflow-visible'
+        : 'min-h-dvh bg-[#faf9f7] overflow-x-clip';
+
+    const headerClassName = isPagerMode
+        ? 'shrink-0 relative z-20 pt-[env(safe-area-inset-top)] bg-[#faf9f7]/95 sm:sticky sm:top-0 sm:bg-[#faf9f7]/85 sm:backdrop-blur-md border-b border-stone-200/70 shadow-[0_1px_2px_rgba(0,0,0,0.02)]'
+        : 'sticky top-0 z-20 pt-[env(safe-area-inset-top)] bg-[#faf9f7]/95 sm:bg-[#faf9f7]/85 sm:backdrop-blur-md border-b border-stone-200/70 shadow-[0_1px_2px_rgba(0,0,0,0.02)]';
+
+    const mainClassName = isPagerMode
+        ? 'flex-1 min-h-0 relative overflow-hidden sm:max-w-5xl sm:mx-auto sm:pt-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:overflow-visible'
+        : 'max-w-5xl mx-auto pt-3 sm:pt-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]';
+
+    const bottomNavClassName = isPagerMode
+        ? 'sm:hidden shrink-0 relative z-20 bg-white/95 backdrop-blur-md border-t border-stone-200/80 pb-[env(safe-area-inset-bottom)]'
+        : 'sm:hidden fixed bottom-0 inset-x-0 z-20 bg-white/95 backdrop-blur-md border-t border-stone-200/80 pb-[env(safe-area-inset-bottom)]';
+
     return (
-        <div className="min-h-dvh bg-[#faf9f7] overflow-x-clip">
+        <div className={rootClassName}>
             {/* Header */}
-            <header
-                inert={isBackgroundLocked}
-                className="sticky top-0 z-20 pt-[env(safe-area-inset-top)] bg-[#faf9f7]/95 sm:bg-[#faf9f7]/85 sm:backdrop-blur-md border-b border-stone-200/70 shadow-[0_1px_2px_rgba(0,0,0,0.02)]"
-            >
+            <header inert={isBackgroundLocked} className={headerClassName}>
                 <div className="max-w-5xl mx-auto pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] h-14 flex items-center gap-2.5 relative">
                     {/* Logo */}
                     <div className="flex items-center justify-center w-7 h-7 rounded-[8px] bg-stone-900 shadow-xs flex-shrink-0">
@@ -204,13 +228,16 @@ export const DashboardLayout = ({
 
                     {/* Desktop Navigation */}
                     <nav className="hidden sm:flex items-center gap-1 ml-6">
-                        {navLinks.map((link) => {
+                        {NAV_ITEMS.map((link) => {
                             const isActive = pathname === link.href;
                             return (
                                 <Link
                                     key={link.href}
                                     href={link.href}
-                                    onClick={() => handleTabLinkClick(link.href)}
+                                    onClick={() => {
+                                        setIsProfileOpen(false);
+                                        setIsMoreOpen(false);
+                                    }}
                                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                                         isActive
                                             ? 'bg-stone-100 text-stone-900 shadow-2xs ring-1 ring-black/5'
@@ -312,11 +339,7 @@ export const DashboardLayout = ({
             <StatusNotification />
 
             {/* Page body */}
-            <main
-                ref={mainRef}
-                inert={isBackgroundLocked}
-                className="max-w-5xl mx-auto pt-3 sm:pt-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]"
-            >
+            <main inert={isBackgroundLocked} className={mainClassName}>
                 {children}
             </main>
 
@@ -324,20 +347,34 @@ export const DashboardLayout = ({
             <nav
                 inert={isBackgroundLocked}
                 aria-label="Основна навигация"
-                className="sm:hidden fixed bottom-0 inset-x-0 z-20 bg-white/95 backdrop-blur-md border-t border-stone-200/80 pb-[env(safe-area-inset-bottom)]"
+                className={bottomNavClassName}
             >
-                <div className="grid grid-cols-4 gap-1 px-2 py-1.5">
-                    {navLinks.map((link) => {
-                        const isActive = pathname === link.href;
+                <div className="relative grid grid-cols-4 gap-1 px-2 py-1.5">
+                    {/* Continuous sliding indicator pill (position owned via tabIndicatorRef) */}
+                    {isPagerMode && (
+                        <div
+                            ref={tabIndicatorRef}
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-1.5 bottom-1.5 left-2 w-[calc((100%-1.75rem)/4)] rounded-xl bg-emerald-50 border border-emerald-200/50"
+                        />
+                    )}
+
+                    {NAV_ITEMS.map((link, idx) => {
+                        const isActive = isPagerMode
+                            ? idx === resolvedActiveIndex
+                            : pathname === link.href;
                         return (
                             <Link
                                 key={link.href}
                                 href={link.href}
-                                onClick={() => handleTabLinkClick(link.href)}
-                                className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[10.5px] font-semibold transition-transform duration-150 active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
+                                onClick={(e) => handleTabClick(e, idx)}
+                                aria-current={isActive ? 'page' : undefined}
+                                className={`relative z-10 flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[10.5px] font-semibold transition-transform duration-150 active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                                     isActive
-                                        ? 'text-emerald-700 bg-emerald-50'
-                                        : 'text-stone-500 hover:text-stone-800 hover:bg-stone-50'
+                                        ? isPagerMode
+                                            ? 'text-emerald-700'
+                                            : 'text-emerald-700 bg-emerald-50'
+                                        : 'text-stone-500 hover:text-stone-800'
                                 }`}
                             >
                                 {link.mobileIcon}
@@ -356,7 +393,7 @@ export const DashboardLayout = ({
                         aria-label="Още"
                         aria-expanded={isMoreOpen}
                         aria-controls={isMoreOpen ? 'mobile-more-sheet' : undefined}
-                        className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[10.5px] font-semibold transition-transform duration-150 active:scale-[0.95] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
+                        className={`relative z-10 flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[10.5px] font-semibold transition-transform duration-150 active:scale-[0.95] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                             isMoreOpen
                                 ? 'text-stone-900 bg-stone-100'
                                 : 'text-stone-500 hover:text-stone-800 hover:bg-stone-50'

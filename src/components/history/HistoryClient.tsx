@@ -1,13 +1,13 @@
 /**
- * History page – month-by-month financial summaries with daily breakdowns
- * and an overall annual review.
+ * HistoryClient – interactive month-by-month summaries and annual review.
+ * Extracted from the route page so it can sit inside the persistent mobile
+ * horizontal pager alongside DashboardClient and StatisticsClient.
  */
 'use client';
 
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons';
 import { AppIcon } from '@/components/ui/AppIcon';
-import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { AnnualSummary } from '@/components/history/AnnualSummary';
 import { MonthCard } from '@/components/history/MonthCard';
 import { HistorySkeleton } from '@/components/history/HistorySkeleton';
@@ -15,7 +15,7 @@ import { useHistoryData } from '@/hooks/useHistoryData';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { useFinancialStore } from '@/store/transactionStore';
 
-export default function HistoryPage(): React.ReactElement {
+export function HistoryClient(): React.ReactElement {
     const currentYear = new Date().getFullYear();
     const currentMonth = new Date().getMonth();
     const [year, setYear] = useState(currentYear);
@@ -37,20 +37,17 @@ export default function HistoryPage(): React.ReactElement {
     const yearData = useHistoryData(year);
 
     if (authLoading || (!isYearReady && isLoading)) {
-        return (
-            <DashboardLayout>
-                <HistorySkeleton />
-            </DashboardLayout>
-        );
+        return <HistorySkeleton />;
     }
 
     return (
-        <DashboardLayout>
+        <>
             {/* ── Year Selector ─────────────────────────────────────────── */}
             <div className="flex items-center justify-center gap-4 mb-6">
                 <button
+                    type="button"
                     onClick={() => setYear((y) => y - 1)}
-                    className="flex items-center justify-center w-9 h-9 rounded-full border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-stone-100/70 hover:text-stone-900 transition-transform duration-150 active:scale-[0.97] cursor-pointer shadow-2xs focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:outline-none"
+                    className="flex items-center justify-center w-11 h-11 rounded-full border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-stone-100/70 hover:text-stone-900 transition-transform duration-150 active:scale-[0.97] cursor-pointer shadow-2xs focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:outline-none"
                     aria-label="Предишна година"
                 >
                     <AppIcon icon={ArrowLeft01Icon} size={18} />
@@ -59,9 +56,10 @@ export default function HistoryPage(): React.ReactElement {
                     {year}
                 </span>
                 <button
+                    type="button"
                     onClick={() => setYear((y) => y + 1)}
                     disabled={year >= currentYear}
-                    className="flex items-center justify-center w-9 h-9 rounded-full border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-stone-100/70 hover:text-stone-900 disabled:opacity-30 disabled:cursor-not-allowed transition-transform duration-150 active:scale-[0.97] cursor-pointer shadow-2xs focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:outline-none"
+                    className="flex items-center justify-center w-11 h-11 rounded-full border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-stone-100/70 hover:text-stone-900 disabled:opacity-30 disabled:cursor-not-allowed transition-transform duration-150 active:scale-[0.97] cursor-pointer shadow-2xs focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:outline-none"
                     aria-label="Следваща година"
                 >
                     <AppIcon icon={ArrowRight01Icon} size={18} />
@@ -94,6 +92,6 @@ export default function HistoryPage(): React.ReactElement {
                     );
                 })}
             </div>
-        </DashboardLayout>
+        </>
     );
 }

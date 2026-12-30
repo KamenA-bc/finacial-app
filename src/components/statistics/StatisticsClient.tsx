@@ -1,7 +1,7 @@
 /**
- * Statistics page – comprehensive financial statistics and insights.
- * Shows yearly KPIs, records, category breakdowns, trends, and fun facts.
- * Follows the same auth/loading pattern as the History page.
+ * StatisticsClient – comprehensive financial statistics and insights.
+ * Extracted from the route page so it can sit inside the persistent mobile
+ * horizontal pager alongside DashboardClient and HistoryClient.
  */
 'use client';
 
@@ -10,7 +10,6 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { ArrowLeft01Icon, ArrowRight01Icon, SparklesIcon } from '@hugeicons/core-free-icons';
 import { AppIcon } from '@/components/ui/AppIcon';
-import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { OverviewCards } from '@/components/statistics/OverviewCards';
 import { RecordHighlights } from '@/components/statistics/RecordHighlights';
 import { SpendingHabits } from '@/components/statistics/SpendingHabits';
@@ -63,7 +62,7 @@ const MonthlyTrendsChart = dynamic(
   }
 );
 
-export default function StatisticsPage(): React.ReactElement {
+export function StatisticsClient(): React.ReactElement {
     const currentYear = new Date().getFullYear();
     const [year, setYear] = useState(currentYear);
 
@@ -84,21 +83,18 @@ export default function StatisticsPage(): React.ReactElement {
     const stats = useStatisticsData(year);
 
     if (authLoading || (!isYearReady && isLoading)) {
-        return (
-            <DashboardLayout>
-                <StatisticsSkeleton />
-            </DashboardLayout>
-        );
+        return <StatisticsSkeleton />;
     }
 
     return (
-        <DashboardLayout>
+        <>
             {/* ── Year Selector ─────────────────────────────────────────── */}
             <div className="flex flex-wrap items-center justify-center gap-4 mb-6">
                 <div className="flex items-center justify-center gap-4">
                     <button
+                        type="button"
                         onClick={() => setYear((y) => y - 1)}
-                        className="flex items-center justify-center w-9 h-9 rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-400 hover:text-stone-800 hover:bg-stone-50 active:scale-[0.97] transition-all shadow-2xs"
+                        className="flex items-center justify-center w-11 h-11 rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-400 hover:text-stone-800 hover:bg-stone-50 transition-transform duration-150 active:scale-[0.97] cursor-pointer shadow-2xs focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:outline-none"
                         aria-label="Предишна година"
                     >
                         <AppIcon icon={ArrowLeft01Icon} size={18} />
@@ -107,9 +103,10 @@ export default function StatisticsPage(): React.ReactElement {
                         {year}
                     </span>
                     <button
+                        type="button"
                         onClick={() => setYear((y) => y + 1)}
                         disabled={year >= currentYear}
-                        className="flex items-center justify-center w-9 h-9 rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-400 hover:text-stone-800 hover:bg-stone-50 active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-2xs"
+                        className="flex items-center justify-center w-11 h-11 rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-400 hover:text-stone-800 hover:bg-stone-50 transition-transform duration-150 active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer shadow-2xs focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:outline-none"
                         aria-label="Следваща година"
                     >
                         <AppIcon icon={ArrowRight01Icon} size={18} />
@@ -125,8 +122,6 @@ export default function StatisticsPage(): React.ReactElement {
                     </Link>
                 )}
             </div>
-
-
 
             {/* ── Content ──────────────────────────────────────────────── */}
             <div className="flex flex-col gap-5">
@@ -187,6 +182,6 @@ export default function StatisticsPage(): React.ReactElement {
                     kamiSpending={stats.kamiSpending}
                 />
             </div>
-        </DashboardLayout>
+        </>
     );
 }
