@@ -237,11 +237,6 @@ export function DashboardClient(): React.ReactElement {
         </div>
       </div>
 
-      {/* ── Mobile-only Export Action Strip ──────────────────────────── */}
-      <div className="mt-4 flex justify-end sm:hidden">
-        <ExportDropdown />
-      </div>
-
       {/* ── Below-the-fold PWA Install Card (0.00 above-the-fold CLS) ── */}
       <div className="mt-4">
         <ErrorBoundary fallback={null} actionName="DashboardInstallAppCard">
