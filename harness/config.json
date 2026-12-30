@@ -6,6 +6,9 @@
   "maxReviewRounds": 3,
   "maxInfraRetries": 3,
   "maxConsecutiveBlocks": 3,
+  "idleTimeoutMinutes": 10,
+  "maxFlakeRetries": 1,
+  "maxParallelReviewers": 2,
   "sameErrorThreshold": 3,
   "minFreeDiskGB": 5,
   "worktreeParentDir": "../.worktrees",
@@ -23,10 +26,31 @@
     "strong": "gemini-4-neon-high",
     "strongXHigh": "gemini-4-neon-high"
   },
+  "efforts": {
+    "fast": "low",
+    "balanced": "medium",
+    "strong": "high",
+    "strongXHigh": "xhigh"
+  },
+  "fallbackModels": {
+    "strong": null,
+    "strongXHigh": null
+  },
   "quotaProbe": {
+    "useUsageJson": true,
+    "minRemainingPct": 10,
     "prompt": "Reply OK",
     "timeoutSeconds": 60,
-    "intervalsMinutes": [15, 30, 60]
+    "intervalsMinutes": [5, 15, 30, 60],
+    "jitterRatio": 0.2,
+    "maxWaitHours": 12,
+    "maxExplicitWaitHours": 24,
+    "tickSeconds": 15
+  },
+  "discover": {
+    "maxOpenBranches": 3,
+    "cooldownHours": 24,
+    "dedupDays": 30
   },
   "caps": {
     "handoffLines": 80,
@@ -64,7 +88,10 @@
     "localStorage",
     "SUPABASE_SERVICE_ROLE_KEY",
     "CRON_SECRET",
-    "https://"
+    "fetch(",
+    "window.open",
+    "script-src",
+    "connect-src"
   ],
   "quotaErrorPatterns": [
     "rate limit",
@@ -73,7 +100,10 @@
     "resource exhausted",
     "resource_exhausted",
     "too many requests",
-    "429",
+    "http 429",
+    "status 429",
+    "error 429",
+    "429 too many requests",
     "usage limit",
     "try again later"
   ],

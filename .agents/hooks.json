@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ../scripts/harness/hook-guard.mjs",
+            "command": "node --input-type=module -e \"import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url'; const p = fs.existsSync('scripts/harness/hook-guard.mjs') ? 'scripts/harness/hook-guard.mjs' : '../scripts/harness/hook-guard.mjs'; const mod = await import(pathToFileURL(path.resolve(p)).href); mod.runHookCli();\"",
             "timeout": 10
           }
         ]

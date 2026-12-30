@@ -13,7 +13,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { isMainModule, matchesPattern, toPosixPath } from './utils.mjs';
+import {
+  NEVER_ALLOWED_PATTERNS,
+  getRepoRoot,
+  isMainModule,
+  matchesPattern,
+  toPosixPath,
+} from './utils.mjs';
 
 const CODE_BRANCH_GUARD_PREFIXES = ['src/', 'supabase/', 'public/', 'e2e/'];
 
@@ -40,28 +46,25 @@ const BLOCKED_COMMAND_PATTERNS = [
 ];
 const READ_ONLY_MUTATING_CMD_RE = /\b(?:git\s+(?:commit|add|checkout|switch|clean|reset|rebase|merge|cherry-pick)|rm\s+-|Remove-Item|del\s+|Set-Content|Add-Content|Out-File)\b/i;
 
-const HARD_DENY_EDIT_PATTERNS = [
-  '.env',
-  '.env.*',
-  'harness/features/',
-  'harness/queue.json',
-  'harness/config.json',
-  'harness/PROJECT_GOAL.md',
-  'harness/schemas/',
-  'harness/prompts/',
-  'scripts/harness/',
-  '.agents/hooks.json',
-  '.githooks/',
-  '.github/',
+const CONFIG_PROTECTED_PATHS = [
   'eslint.config.mjs',
   'next.config.ts',
   'AGENTS.md',
 ];
 
+function resolveRepoRelativePath(rawPath, cwd, resolveRoot) {
+  if (!path.isAbsolute(rawPath)) {
+    return toPosixPath(rawPath);
+  }
+  const repoRoot = resolveRoot(cwd) || cwd;
+  return toPosixPath(path.relative(repoRoot, rawPath));
+}
+
 export function evaluateToolCall(payload, env = process.env, opts = {}) {
   const toolName = String(payload?.toolCall?.name ?? '').toLowerCase();
   const args = payload?.toolCall?.args ?? {};
   const getBranch = opts.getCurrentBranch ?? detectCurrentBranch;
+  const resolveRoot = opts.getRepoRoot ?? getRepoRoot;
 
   // Enforce explicit subagent model routing in all sessions (matches AGENTS.md + model-router.mjs).
   if (toolName === 'invoke_subagent') {
@@ -71,7 +74,7 @@ export function evaluateToolCall(payload, env = process.env, opts = {}) {
       return {
         decision: 'deny',
         reason:
-          'invoke_subagent must specify an explicit Model matching AGENTS.md / scripts/harness/model-router.mjs (do not omit Model or use "inherit"): trivial -> "Gemini Helium (Low)", standard -> "Gemini Helium (Medium)", complex/high-risk -> "Gemini Neon (High)".',
+          'invoke_subagent must specify an explicit Model matching AGENTS.md / scripts/harness/model-router.mjs (do not omit Model or use "inherit"): trivial -> "Gemini Helium (Low)", standard -> "Gemini Helium (Medium)", complex/high-risk/UI/review -> "Gemini Neon (High)".',
       };
     }
     return { decision: 'allow' };
@@ -82,7 +85,7 @@ export function evaluateToolCall(payload, env = process.env, opts = {}) {
     const rawPath = String(args.Path ?? args.path ?? '');
     if (rawPath) {
       const cwd = payload?.cwd || process.cwd();
-      const rel = toPosixPath(path.isAbsolute(rawPath) ? path.relative(cwd, rawPath) : rawPath);
+      const rel = resolveRepoRelativePath(rawPath, cwd, resolveRoot);
       const isAppCode = CODE_BRANCH_GUARD_PREFIXES.some((prefix) => rel.startsWith(prefix));
       if (isAppCode) {
         const branch = getBranch(cwd);
@@ -131,15 +134,25 @@ export function evaluateToolCall(payload, env = process.env, opts = {}) {
     const rawPath = String(args.Path ?? args.path ?? '');
     if (!rawPath) return { decision: 'allow' };
     const cwd = payload?.cwd || process.cwd();
-    const rel = toPosixPath(path.isAbsolute(rawPath) ? path.relative(cwd, rawPath) : rawPath);
+    const rel = resolveRepoRelativePath(rawPath, cwd, resolveRoot);
 
     const baseName = path.posix.basename(rel);
     if (baseName === '.env' || baseName.startsWith('.env.')) {
       return { decision: 'deny', reason: 'Workers may never modify .env* files.' };
     }
-    for (const pat of HARD_DENY_EDIT_PATTERNS) {
+    for (const pat of NEVER_ALLOWED_PATTERNS) {
       if (matchesPattern(rel, pat)) {
         return { decision: 'deny', reason: `Harness workers may not modify protected file: ${rel}` };
+      }
+    }
+    if (CONFIG_PROTECTED_PATHS.some((pat) => matchesPattern(rel, pat))) {
+      const allowedPaths = String(env.HARNESS_ALLOWED_PATHS ?? '')
+        .split(',')
+        .map((s) => toPosixPath(s.trim()))
+        .filter(Boolean);
+      const explicitlyAllowed = allowedPaths.some((p) => matchesPattern(rel, p));
+      if (!explicitlyAllowed) {
+        return { decision: 'deny', reason: `Harness workers may not modify protected file without allowedPaths entry: ${rel}` };
       }
     }
     if (env.HARNESS_TDD_LOCKED_TESTS) {
@@ -154,14 +167,27 @@ export function evaluateToolCall(payload, env = process.env, opts = {}) {
   return { decision: 'allow' };
 }
 
-if (isMainModule(import.meta.url)) {
+export function runHookCli() {
   try {
     const raw = fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, '');
     const payload = raw.trim() ? JSON.parse(raw) : {};
     const result = evaluateToolCall(payload, process.env);
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (err) {
-    process.stderr.write(`hook-guard error: ${err.message}\n`);
-    process.stdout.write('{"decision":"allow"}\n');
+    process.stderr.write(`hook-guard error: ${err?.message ?? String(err)}\n`);
+    if (process.env.HARNESS_RUN_ID) {
+      process.stdout.write(
+        `${JSON.stringify({
+          decision: 'deny',
+          reason: 'hook-guard parse/runtime error (fail-closed in harness mode)',
+        })}\n`,
+      );
+    } else {
+      process.stdout.write('{"decision":"allow"}\n');
+    }
   }
+}
+
+if (isMainModule(import.meta.url)) {
+  runHookCli();
 }

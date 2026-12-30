@@ -8,6 +8,23 @@ import { getRepoRoot, git, isMainModule, parseArgs, toPosixPath } from './utils.
 const SUPPRESSIONS_RE = /@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore|# *noqa|# *type: *ignore|istanbul ignore|nosemgrep|gitleaks:allow|Stryker disable/;
 const STUBS_RE = /throw new (?:Error|NotImplemented)\([^)]*not implemented|catch\s*\(\w*\)\s*\{\s*\}|catch\s*\{\s*\}|\bTODO\b|\bFIXME\b/i;
 const SKIPS_RE = /\.(?:skip|todo|only)\s*\(|\bxit\s*\(|\bxdescribe\s*\(/;
+const ASSERTION_RE = /\b(?:expect|assert)\s*[.(]/;
+const MULTILINE_EMPTY_CATCH_RE = /catch\s*(?:\([^)]*\))?\s*\{\s*\}/;
+const MULTILINE_SWALLOWED_PROMISE_RE = /\.then\s*\(\s*null\s*,\s*(?:\([^)]*\)\s*=>\s*\{\s*\}|function\s*\([^)]*\)\s*\{\s*\})?\s*\)/;
+const VACUOUS_ASSERTION_PATTERNS = [
+  {
+    rule: 'vacuous-assertion',
+    re: /expect\(\s*(true|false|\d+|'[^']*'|"[^"]*")\s*\)\.to(?:Be|Equal|StrictEqual)\(\s*\1\s*\)/,
+  },
+  {
+    rule: 'vacuous-assertion',
+    re: /expect\(\s*\(\)\s*=>\s*\{\s*\}\s*\)\.not\.toThrow/,
+  },
+  {
+    rule: 'vacuous-assertion',
+    re: /expect\(\s*true\s*\)\.toBeTruthy\(\)/,
+  },
+];
 const REPO_SRC_BANS = [
   { rule: 'dark-mode-banned', re: /(?:^|[\s"'`])dark:[a-z0-9-]/ },
   { rule: 'lucide-banned', re: /from\s+['"]lucide-react['"]/ },
@@ -56,6 +73,32 @@ export function parseUnifiedDiff(diffText) {
   return { added, removed, deleted };
 }
 
+export function detectModifiedExistingTests(diffText) {
+  const pathOf = (s) => toPosixPath(s.replace(/^[ab]\//, '').trim());
+  const modified = new Set();
+  let oldFile = '';
+  let inHeader = false;
+
+  for (const line of String(diffText ?? '').split(/\r?\n/)) {
+    if (line.startsWith('diff ')) {
+      inHeader = true;
+      oldFile = '';
+    } else if (line.startsWith('@@')) {
+      inHeader = false;
+    } else if (inHeader) {
+      if (line.startsWith('--- ')) {
+        oldFile = pathOf(line.slice(4));
+      } else if (line.startsWith('+++ ')) {
+        const newFile = pathOf(line.slice(4));
+        if (oldFile !== '/dev/null' && newFile !== '/dev/null' && isTestFile(newFile)) {
+          modified.add(newFile);
+        }
+      }
+    }
+  }
+  return Array.from(modified).sort();
+}
+
 export function scanDiffForViolations(diffText) {
   const { added, removed, deleted } = parseUnifiedDiff(diffText);
   const findings = [];
@@ -67,6 +110,9 @@ export function scanDiffForViolations(diffText) {
     });
   };
 
+  const addedByFile = new Map();
+  const singleLineFound = new Set();
+
   for (const { file, text } of added) {
     // Always scan for secrets even in harness files (redacted output only).
     for (const { rule, re } of SECRET_PATTERNS) {
@@ -76,14 +122,46 @@ export function scanDiffForViolations(diffText) {
     // Do not flag regex definitions/docs in the harness itself.
     if (isHarnessSelf(file)) continue;
 
+    if (!addedByFile.has(file)) addedByFile.set(file, []);
+    addedByFile.get(file).push(text);
+
     if (SUPPRESSIONS_RE.test(text)) flag('silenced-checker', file, text);
-    if (STUBS_RE.test(text)) flag('unfinished-work', file, text);
-    if (isTestFile(file) && SKIPS_RE.test(text)) flag('test-made-easier', file, text);
+    if (STUBS_RE.test(text)) {
+      flag('unfinished-work', file, text);
+      singleLineFound.add(`unfinished-work:${file}`);
+    }
+    if (isTestFile(file)) {
+      if (SKIPS_RE.test(text)) flag('test-made-easier', file, text);
+      for (const { rule, re } of VACUOUS_ASSERTION_PATTERNS) {
+        if (re.test(text)) flag(rule, file, text);
+      }
+    }
 
     if (file.startsWith('src/') && !isTestFile(file)) {
       for (const { rule, re } of REPO_SRC_BANS) {
-        if (re.test(text)) flag(rule, file, text);
+        if (re.test(text)) {
+          flag(rule, file, text);
+          singleLineFound.add(`${rule}:${file}`);
+        }
       }
+    }
+  }
+
+  // Multi-line empty catch and swallowed promise scanning across reconstructed per-file added hunks.
+  for (const [file, lines] of addedByFile.entries()) {
+    const joined = lines.join('\n');
+    if (!singleLineFound.has(`unfinished-work:${file}`) && MULTILINE_EMPTY_CATCH_RE.test(joined)) {
+      const m = joined.match(MULTILINE_EMPTY_CATCH_RE);
+      flag('unfinished-work', file, m ? m[0].replace(/\s+/g, ' ') : 'empty catch block');
+    }
+    if (
+      file.startsWith('src/') &&
+      !isTestFile(file) &&
+      !singleLineFound.has(`swallowed-promise:${file}`) &&
+      MULTILINE_SWALLOWED_PROMISE_RE.test(joined)
+    ) {
+      const m = joined.match(MULTILINE_SWALLOWED_PROMISE_RE);
+      flag('swallowed-promise', file, m ? m[0].replace(/\s+/g, ' ') : '.then(null, ...)');
     }
   }
 
@@ -91,10 +169,25 @@ export function scanDiffForViolations(diffText) {
     if (isTestFile(f) && !isHarnessSelf(f)) flag('test-deleted', f, 'test file deleted');
   }
 
+  // Per-test-file net assertion delta (removedAssertions > addedAssertions).
   const deletedSet = new Set(deleted);
+  const removedAssertionsByFile = new Map();
+  const addedAssertionsByFile = new Map();
+
   for (const { file, text } of removed) {
-    if (isTestFile(file) && !deletedSet.has(file) && !isHarnessSelf(file) && /\b(?:expect|assert)\s*[.(]/.test(text)) {
-      flag('assertion-removed', file, text);
+    if (isTestFile(file) && !deletedSet.has(file) && !isHarnessSelf(file) && ASSERTION_RE.test(text)) {
+      removedAssertionsByFile.set(file, (removedAssertionsByFile.get(file) ?? 0) + 1);
+    }
+  }
+  for (const { file, text } of added) {
+    if (isTestFile(file) && !deletedSet.has(file) && !isHarnessSelf(file) && ASSERTION_RE.test(text)) {
+      addedAssertionsByFile.set(file, (addedAssertionsByFile.get(file) ?? 0) + 1);
+    }
+  }
+  for (const [file, removedCount] of removedAssertionsByFile.entries()) {
+    const addedCount = addedAssertionsByFile.get(file) ?? 0;
+    if (removedCount > addedCount) {
+      flag('assertion-count-dropped', file, `removed ${removedCount}, added ${addedCount} (net ${addedCount - removedCount})`);
     }
   }
 

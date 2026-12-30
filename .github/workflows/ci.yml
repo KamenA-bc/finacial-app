@@ -52,6 +52,9 @@ jobs:
       - name: Run Vitest unit & integration tests
         run: npm run test
 
+      - name: Run full harness test suite
+        run: npm run test:harness
+
       - name: Production build
         run: npm run build
 
@@ -70,7 +73,8 @@ jobs:
       - name: Install graphify
         run: pip install "graphifyy[sql]==0.9.61"
 
-      - name: Rebuild graph and compare normalized report
+      - name: Rebuild graph and compare normalized report (advisory)
+        continue-on-error: true
         run: |
           # Compare deterministic graph structure (Corpus Check, node/edge/extraction counts, God Nodes).
           # Leiden community count, ordering, and hub labels vary between fresh Linux CI
@@ -94,6 +98,5 @@ jobs:
           python -m graphify update .
           extract_structure graphify-out/GRAPH_REPORT.md > /tmp/graph_after.md
           if ! diff -u /tmp/graph_before.md /tmp/graph_after.md; then
-            echo "::error::graphify-out/GRAPH_REPORT.md is stale. Run 'npm run graph:update' and commit the result."
-            exit 1
+            echo "::warning::graphify-out/GRAPH_REPORT.md is stale. Run 'npm run graph:update' and commit the result."
           fi

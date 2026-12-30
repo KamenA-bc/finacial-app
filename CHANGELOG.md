@@ -5,6 +5,15 @@ All notable changes to the Finance Tracker project will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 
+## [2026-12-30]
+
+### Changed
+- **Harness v2 Endurance, Quality Routing & Visual Verification (`harness/`, `scripts/harness/`, `.agents/`, `.github/workflows/ci.yml`, `package.json`, `AGENTS.md`)**:
+  - Upgraded the autonomous harness end-to-end (`U-01`–`U-18`): native `agy usage --json` quota probing with hibernation-safe backoff, `stream-json` + `--json-schema` + `--effort xhigh` + `--no-server` reviewer runs, canonical `harness/runtime/handoffs/<id>/handoff.md`, orchestrator-owned commits (`finish-task.mjs --commit`), crash-safe `--resume` with orphan reaping and Windows NTFS atomic-write retries, `1x` flake retry with `flakes.jsonl` and baseline-`main` checks, and optional `--discover` hygiene loop.
+  - Added Playwright visual screenshot capture (`scripts/harness/capture-screenshots.mjs`: `390x844` mobile & `1280x800` desktop PNGs + `console-errors.json`) wired into `ui-reviewer.md`'s 4-axis calibrated rubric, plus Track 1 quality-first model routing (`Gemini Neon (High)` for UI craft, complex/high-risk work, and reviewers) and upgraded `coder.md`, `planner.md`, `reviewer.md`, `security-reviewer.md`, `test-author.md`, and `plan-feature/SKILL.md`.
+  - Wired `test:harness:unit` into `npm run validate`, added full `npm run test:harness` to CI (`validate` job), and made CI `graph-sync` advisory. Verified 29/29 harness tests passing (`guards.test.mjs`, `orchestrator.test.mjs`, `e2e-harness.test.mjs`).
+
+
 ## [2026-12-29]
 
 ### Added

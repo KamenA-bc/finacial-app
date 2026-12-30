@@ -5,12 +5,10 @@
  *
  * Usage:
  *   node scripts/harness/init.mjs --main-preflight
- *   node scripts/harness/init.mjs --feature <id>
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { verifyContractLock } from './contract-guard.mjs';
 import {
   getFreeDiskGB,
   getRepoRoot,
@@ -19,6 +17,7 @@ import {
   loadConfig,
   parseArgs,
   readJson,
+  toPosixPath,
 } from './utils.mjs';
 
 function hasBinary(cmd, args = ['--version']) {
@@ -26,17 +25,55 @@ function hasBinary(cmd, args = ['--version']) {
   return res.status === 0;
 }
 
-export function runPreflight({ repoRoot, featureId = null, mainPreflight = false }) {
+function queuedFeaturesRequireGraphify(repoRoot) {
+  const queuePath = path.join(repoRoot, 'harness', 'queue.json');
+  if (!fs.existsSync(queuePath)) return false;
+  let queue;
+  try {
+    queue = readJson(queuePath);
+  } catch {
+    return false;
+  }
+  const featuresDir = path.join(repoRoot, 'harness', 'features');
+  for (const item of queue?.features ?? []) {
+    if (item?.status !== 'failing') continue;
+    const fPath = path.join(featuresDir, `${item.id}.json`);
+    if (!fs.existsSync(fPath)) continue;
+    try {
+      const f = readJson(fPath);
+      if (f?.requiresGraphUpdate === false) continue;
+      const touchesSrcOrSupabase = (f?.allowedPaths ?? []).some((p) => {
+        const norm = toPosixPath(String(p));
+        return norm.startsWith('src/') || norm.startsWith('supabase/') || norm === 'src' || norm === 'supabase';
+      });
+      if (touchesSrcOrSupabase) return true;
+    } catch {
+      // Malformed feature file will be caught by contract verification.
+    }
+  }
+  return false;
+}
+
+export function runPreflight({ repoRoot, mainPreflight = false }) {
   const config = loadConfig(repoRoot);
   const errors = [];
   const warnings = [];
+
+  if (config.pushMain || config.pushBranches) {
+    errors.push('Unattended push forbidden by AGENTS.md (pushMain/pushBranches must be false)');
+  }
 
   const nodeMajor = Number(process.versions.node.split('.')[0]);
   if (nodeMajor < 22) errors.push(`Node >= 22 required, found ${process.versions.node}`);
 
   if (!hasBinary('git')) errors.push('git CLI not available');
+  const needsGraphify = queuedFeaturesRequireGraphify(repoRoot);
   if (!hasBinary('python', ['-m', 'graphify', '--version'])) {
-    warnings.push('python -m graphify not detected (graph:update may fail if src/ or supabase/ changes)');
+    if (needsGraphify) {
+      errors.push('graphify_missing: python -m graphify is required because queued failing feature(s) touch src/ or supabase/');
+    } else {
+      warnings.push('python -m graphify not detected (graph:update may fail if src/ or supabase/ changes)');
+    }
   }
 
   const freeGB = getFreeDiskGB(repoRoot);
@@ -64,34 +101,6 @@ export function runPreflight({ repoRoot, featureId = null, mainPreflight = false
     }
   }
 
-  let featureSummary = null;
-  if (featureId) {
-    const expectedBranch = `${config.branchPrefix ?? 'feat/'}${featureId}`;
-    if (branch !== expectedBranch) {
-      errors.push(`Feature work must run on branch "${expectedBranch}", currently on "${branch}"`);
-    }
-    const fPath = path.join(repoRoot, 'harness', 'features', `${featureId}.json`);
-    if (!fs.existsSync(fPath)) {
-      errors.push(`Feature file not found: harness/features/${featureId}.json`);
-    } else {
-      const feature = readJson(fPath);
-      const lockCheck = verifyContractLock(feature);
-      if (!lockCheck.ok) {
-        errors.push(`Contract lock invalid: ${lockCheck.errors.join('; ')}`);
-      }
-      const nextTask = feature.tasks.find((t) => t.status === 'failing') ?? null;
-      featureSummary = {
-        id: feature.id,
-        title: feature.title,
-        risk: feature.risk,
-        status: feature.runtime.status,
-        attempts: feature.runtime.attempts,
-        nextTask: nextTask ? { id: nextTask.id, title: nextTask.title, complexity: nextTask.complexity } : null,
-        tddLockedTests: feature.runtime.tddLockedTests ?? [],
-      };
-    }
-  }
-
   const recentCommits = (git(['log', '-n', '5', '--oneline'], { cwd: repoRoot }) ?? '').trim().split(/\r?\n/).filter(Boolean);
 
   return {
@@ -100,7 +109,6 @@ export function runPreflight({ repoRoot, featureId = null, mainPreflight = false
     freeDiskGB: freeGB !== null ? Number(freeGB.toFixed(2)) : null,
     errors,
     warnings,
-    feature: featureSummary,
     recentCommits,
   };
 }
@@ -114,7 +122,6 @@ if (isMainModule(import.meta.url)) {
   }
   const result = runPreflight({
     repoRoot,
-    featureId: typeof flags.feature === 'string' ? flags.feature : null,
     mainPreflight: Boolean(flags['main-preflight']),
   });
 
@@ -122,15 +129,6 @@ if (isMainModule(import.meta.url)) {
     console.log(JSON.stringify(result, null, 2));
   } else {
     console.log(`=== Harness Init (branch: ${result.branch}, free disk: ${result.freeDiskGB ?? '?'} GB) ===`);
-    if (result.feature) {
-      console.log(`Feature: ${result.feature.id} (${result.feature.risk}) — ${result.feature.title}`);
-      if (result.feature.nextTask) {
-        console.log(`Next task: ${result.feature.nextTask.id} [${result.feature.nextTask.complexity}] ${result.feature.nextTask.title}`);
-      }
-      if (result.feature.tddLockedTests.length > 0) {
-        console.log(`TDD-locked tests: ${result.feature.tddLockedTests.join(', ')}`);
-      }
-    }
     if (result.recentCommits.length > 0) {
       console.log('Recent commits:');
       for (const c of result.recentCommits) console.log(`  ${c}`);
