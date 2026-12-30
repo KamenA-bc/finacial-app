@@ -1,5 +1,37 @@
 {
   "schemaVersion": 1,
-  "updatedAt": null,
-  "features": []
+  "updatedAt": "2026-12-30T17:47:34.601Z",
+  "features": [
+    {
+      "id": "mobile-above-fold-dashboard",
+      "title": "Compact Mobile Dashboard KPI & Above-the-Fold Quick Entry",
+      "risk": "low",
+      "dependsOn": [],
+      "contractHash": "d11cd19f6d19a392de30c494235656ee7ed3d9ba4fbdb44d55c5f82e74e0520e",
+      "status": "failing",
+      "tested": false
+    },
+    {
+      "id": "decimal-input-math-strip",
+      "title": "Decimal Keyboard Input & Progressive Inline Math Strip",
+      "risk": "low",
+      "dependsOn": [
+        "mobile-above-fold-dashboard"
+      ],
+      "contractHash": "0bcf2e8f7cc72c4fc2b6403ffbe8c31585aeae5b4defc1fb930da1bd38b81a94",
+      "status": "failing",
+      "tested": false
+    },
+    {
+      "id": "description-smart-autocomplete",
+      "title": "0ms In-Memory Description Autocomplete Predicting Category & Flags",
+      "risk": "low",
+      "dependsOn": [
+        "decimal-input-math-strip"
+      ],
+      "contractHash": "d2cc7b9cce19e126217cdd00273d2102f7d11dc5a995b6c5e4aefa04f582bff6",
+      "status": "failing",
+      "tested": false
+    }
+  ]
 }
