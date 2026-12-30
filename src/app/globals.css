@@ -19,6 +19,7 @@ html {
 body {
   color-scheme: light;
   background-color: #faf9f7;
+  min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -131,42 +132,14 @@ input[type='number'] {
   animation: scanline 2.2s ease-in-out infinite alternate;
 }
 
-/* Directional tab-switch slide animations (GPU-only transform + opacity) */
-@keyframes tabSlideInRight {
-  from {
-    opacity: 0;
-    transform: translate3d(38px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+/* Prevent Recharts SVG touch handlers from swallowing mobile horizontal tab swipes */
+.recharts-wrapper {
+  touch-action: pan-y;
 }
 
-@keyframes tabSlideInLeft {
-  from {
-    opacity: 0;
-    transform: translate3d(-38px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.animate-tab-in-right {
-  animation: tabSlideInRight 220ms var(--ease-out-snappy);
-}
-
-.animate-tab-in-left {
-  animation: tabSlideInLeft 220ms var(--ease-out-snappy);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-tab-in-right,
-  .animate-tab-in-left {
-    animation: none;
-  }
+/* Allow native horizontal scrolling inside explicitly opted-out chart scrollers */
+[data-no-tab-swipe='true'] .recharts-wrapper {
+  touch-action: pan-x pan-y;
 }
 
 

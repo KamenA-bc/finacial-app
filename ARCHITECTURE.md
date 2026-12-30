@@ -32,13 +32,14 @@ financial-app/
 │   │   ├── layout.tsx                # Root layout: Inter font, AuthProvider, telemetry, light color-scheme, PWA viewport/Apple meta
 │   │   ├── manifest.ts               # Web App Manifest (/manifest.webmanifest): standalone, #faf9f7, icons, Android shortcuts
 │   │   ├── apple-icon.png / icon.png # Static opaque 5D PWA icons (generated from docs/pwa-installable/icons/)
-│   │   ├── page.tsx / loading.tsx    # Dashboard (renders DashboardClient)
+│   │   ├── (tabs)/                   # Persistent 3-tab route group (layout -> TabPagerShell)
+│   │   │   ├── page.tsx              # Dashboard (/)
+│   │   │   ├── history/ (page, loading)      # History (/history)
+│   │   │   └── statistics/ (page, loading)   # Statistics (/statistics)
 │   │   ├── globals.css               # Tailwind import, tokens, @variant dark safety net
 │   │   ├── error.tsx, global-error.tsx
 │   │   ├── login/ register/ forgot-password/ update-password/
-│   │   ├── history/ (page, loading)
 │   │   ├── recap/[period]/ (layout, page, loading)  # Personal Year & Month in Review v2 editorial story route (display fonts)
-│   │   ├── statistics/ (page, loading)
 │   │   └── api/
 │   │       ├── cron/keepalive/route.ts   # Bearer CRON_SECRET; pings Supabase to avoid pausing
 │   │       └── log-error/route.ts        # Client error telemetry sink (unauthenticated; field + 2KB metadata caps; uses SUPABASE_SERVICE_ROLE_KEY if set, else anon key)
@@ -46,23 +47,24 @@ financial-app/
 │   │   ├── auth/AuthProvider.tsx
 │   │   ├── dashboard/                # DashboardClient, DashboardSkeleton
 │   │   ├── pwa/                      # InstallAppCard (inline below-the-fold Android/iOS/WebView install guide)
-│   │   ├── layout/DashboardLayout.tsx
+│   │   ├── layout/                   # DashboardLayout, TabPagerShell (mobile 3-pane horizontal swipe pager)
 │   │   ├── forms/QuickTransactionForm.tsx
 │   │   ├── scanner/QrScannerModal.tsx    # Camera + jsQR (dynamic, ssr: false)
 │   │   ├── charts/CategoryChart.tsx
 │   │   ├── transactions/             # TransactionList, View/EditTransactionModal
-│   │   ├── history/                  # AnnualSummary, MonthCard, HistorySkeleton
+│   │   ├── history/                  # HistoryClient, AnnualSummary, MonthCard, HistorySkeleton
 │   │   ├── recap/                    # RecapClient, RecapEntryCard, RecapSkeleton, ShareRecapButton, slideRegistry, themes (EDITORIAL_THEMES), categoryVisuals, editorial/, motion/, slides/
 │   │   ├── story/                    # StoryViewer, StoryProgress, useStoryPlayer (generic story deck)
-│   │   ├── statistics/               # OverviewCards, RecordHighlights, SpendingHabits,
+│   │   ├── statistics/               # StatisticsClient, OverviewCards, RecordHighlights, SpendingHabits,
 │   │   │                             # IncomeBreakdown, MonthlyTrendsChart, FunFacts, StatisticsSkeleton
 │   │   ├── telemetry/                # GlobalErrorListener, WebVitals
 │   │   └── ui/                       # AppIcon (+IconSquircle), DateNavigator, ExportDropdown, ExportModal, Snowfall, StatDisplay,
 │   │                                 # StatusNotification, Tooltip, ErrorBoundary
-│   ├── hooks/                        # useFinancialData, useHistoryData, useStatisticsData, useBodyScrollLock, useInstallPrompt, useTabSwipeNavigation
+│   ├── hooks/                        # useFinancialData, useHistoryData, useStatisticsData, useBodyScrollLock, useInstallPrompt
 │   ├── store/                        # transactionStore (data), toastStore (notifications)
 │   ├── lib/
 │   │   ├── constants.ts              # categories, colors, locale, currency rules
+│   │   ├── tabPager.ts               # pure 3-tab pager physics (25% drag, 0.4 px/ms rolling flick, Apple rubber-band)
 │   │   ├── amountExpression.ts       # pure CSP-safe decimal & arithmetic expression parser (+ − × ÷, ÷2)
 │   │   ├── descriptionAutocomplete.ts # pure 0ms in-memory description suggestion & prediction engine
 │   │   ├── dateUtils.ts              # toISODateString and date helpers (timezone-safe)
