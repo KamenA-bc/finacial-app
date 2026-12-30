@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 
 /** Ordered mobile bottom-tab routes eligible for horizontal swipe navigation. */
@@ -19,27 +19,29 @@ export interface SwipeEvaluationParams {
 }
 
 /**
- * Deliberate anti-accidental thresholds:
- * - Requires a brisk, clearly horizontal swipe across >= 110px (never a wobble or scroll).
- * - Ignores gestures starting within 40px of screen edges (preserves iOS Safari & Android back gestures).
+ * Natural native-app swipe thresholds:
+ * - Responsive enough for comfortable one-handed thumb flicks and drags.
+ * - Still rejects vertical scrolling, taps, pinched pans, and OS edge gestures.
  */
 export const SWIPE_THRESHOLDS = {
-    edgeGuardPx: 40,
-    minDistancePx: 110,
-    maxVerticalDriftPx: 60,
-    maxScrollYDeltaPx: 10,
-    horizontalDominanceRatio: 2.2,
-    maxDurationMs: 550,
-    minVelocityPxPerMs: 0.3,
+    edgeGuardPx: 20,
+    dragStartDeadzonePx: 12,
+    minDistancePx: 55,
+    maxVerticalDriftPx: 80,
+    maxScrollYDeltaPx: 24,
+    horizontalDominanceRatio: 1.5,
+    maxDurationMs: 800,
+    minVelocityPxPerMs: 0.12,
     maxPinchZoomScale: 1.05,
+    boundaryResistance: 0.18,
+    maxBoundaryPullPx: 32,
+    exitDurationMs: 140,
 } as const;
 
 const INTERACTIVE_SELECTOR = [
     'input',
     'textarea',
     'select',
-    'button',
-    'a',
     '[role="slider"]',
     '[role="listbox"]',
     '[role="toolbar"]',
@@ -48,6 +50,33 @@ const INTERACTIVE_SELECTOR = [
     '.recharts-wrapper',
     '[data-no-tab-swipe="true"]',
 ].join(',');
+
+/** Module-level transient direction handoff (in-memory only, zero storage writes). */
+let pendingSlideDirection: SwipeDirection | null = null;
+
+export function setPendingSlideDirection(direction: SwipeDirection | null): void {
+    pendingSlideDirection = direction;
+}
+
+export function consumePendingSlideDirection(): SwipeDirection | null {
+    const dir = pendingSlideDirection;
+    pendingSlideDirection = null;
+    return dir;
+}
+
+/**
+ * Returns the slide direction between two tab routes (`'left'` when moving
+ * forward to the right tab, `'right'` when moving backward to the left tab).
+ */
+export function getSlideDirectionBetweenRoutes(
+    fromPath: string,
+    toPath: string
+): SwipeDirection | null {
+    const fromIdx = TAB_ROUTES.indexOf(fromPath as TabRoute);
+    const toIdx = TAB_ROUTES.indexOf(toPath as TabRoute);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return null;
+    return toIdx > fromIdx ? 'left' : 'right';
+}
 
 /**
  * Pure helper: returns the adjacent tab route for a swipe direction,
@@ -140,29 +169,52 @@ function findTouchById(touches: TouchList, id: number): Touch | null {
     return null;
 }
 
+function prefersReducedMotion(): boolean {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+        return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function clearElementMotion(el: HTMLElement | null): void {
+    if (!el) return;
+    el.style.transform = '';
+    el.style.opacity = '';
+    el.style.transition = '';
+    el.style.willChange = '';
+}
+
 interface UseTabSwipeNavigationOptions {
     pathname: string;
     disabled?: boolean;
+    contentRef?: RefObject<HTMLElement | null>;
 }
 
 /**
- * Enables deliberate horizontal touch-swipe navigation between main tabs
- * (`/`, `/history`, `/statistics`) on mobile viewports (< 640px).
+ * Enables responsive horizontal touch-swipe navigation between main tabs
+ * (`/`, `/history`, `/statistics`) on mobile viewports (< 640px) with live
+ * finger-tracking drag feedback, boundary rubber-banding, and directional exit
+ * animation before route transition.
  */
 export function useTabSwipeNavigation({
     pathname,
     disabled = false,
+    contentRef,
 }: UseTabSwipeNavigationOptions): void {
     const router = useRouter();
-    const touchStartRef = useRef<{
+    const touchStateRef = useRef<{
         id: number;
         x: number;
         y: number;
         scrollY: number;
         time: number;
+        axis: 'pending' | 'horizontal' | 'vertical';
     } | null>(null);
+    const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const snapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const isNavigatingRef = useRef(false);
 
-    // Prefetch adjacent tab routes so intentional swipes feel instantaneous
+    // Prefetch adjacent tab routes so swipes transition instantly
     useEffect(() => {
         const nextRoute = getAdjacentTabRoute(pathname, 'left');
         const prevRoute = getAdjacentTabRoute(pathname, 'right');
@@ -175,50 +227,152 @@ export function useTabSwipeNavigation({
         const isTabRoute = TAB_ROUTES.includes(pathname as TabRoute);
         if (!isTabRoute) return;
 
+        const contentEl = contentRef?.current ?? null;
+        isNavigatingRef.current = false;
+
+        const springBack = (): void => {
+            const el = contentRef?.current ?? null;
+            if (!el) return;
+            if (snapTimerRef.current !== null) clearTimeout(snapTimerRef.current);
+
+            el.style.transition = 'transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms ease';
+            el.style.transform = 'translate3d(0, 0, 0)';
+            el.style.opacity = '1';
+
+            snapTimerRef.current = setTimeout(() => {
+                snapTimerRef.current = null;
+                clearElementMotion(el);
+            }, 220);
+        };
+
         const handleTouchStart = (e: TouchEvent): void => {
+            if (isNavigatingRef.current) return;
             if (window.innerWidth >= 640) return;
             if ((window.visualViewport?.scale ?? 1) > SWIPE_THRESHOLDS.maxPinchZoomScale) {
-                touchStartRef.current = null;
+                touchStateRef.current = null;
                 return;
             }
             if (e.touches.length !== 1) {
-                touchStartRef.current = null;
+                touchStateRef.current = null;
                 return;
             }
             if (document.querySelector('[role="dialog"], [aria-modal="true"]')) {
-                touchStartRef.current = null;
+                touchStateRef.current = null;
                 return;
             }
             if (isBlockedSwipeTarget(e.target)) {
-                touchStartRef.current = null;
+                touchStateRef.current = null;
                 return;
             }
 
             const touch = e.touches[0];
-            touchStartRef.current = {
+            if (
+                touch.clientX < SWIPE_THRESHOLDS.edgeGuardPx ||
+                touch.clientX > window.innerWidth - SWIPE_THRESHOLDS.edgeGuardPx
+            ) {
+                touchStateRef.current = null;
+                return;
+            }
+
+            if (snapTimerRef.current !== null) {
+                clearTimeout(snapTimerRef.current);
+                snapTimerRef.current = null;
+            }
+
+            touchStateRef.current = {
                 id: touch.identifier ?? 0,
                 x: touch.clientX,
                 y: touch.clientY,
                 scrollY: window.scrollY,
                 time: performance.now(),
+                axis: 'pending',
             };
         };
 
+        const handleTouchMove = (e: TouchEvent): void => {
+            const state = touchStateRef.current;
+            if (!state || isNavigatingRef.current) return;
+            if (e.touches.length !== 1) {
+                touchStateRef.current = null;
+                springBack();
+                return;
+            }
+
+            const touch = findTouchById(e.touches, state.id);
+            if (!touch) return;
+
+            const dx = touch.clientX - state.x;
+            const dy = touch.clientY - state.y;
+            const absDx = Math.abs(dx);
+            const absDy = Math.abs(dy);
+
+            if (state.axis === 'pending') {
+                if (absDx < SWIPE_THRESHOLDS.dragStartDeadzonePx && absDy < SWIPE_THRESHOLDS.dragStartDeadzonePx) {
+                    return;
+                }
+                if (absDx > absDy * 1.25) {
+                    state.axis = 'horizontal';
+                } else {
+                    state.axis = 'vertical';
+                    return;
+                }
+            }
+
+            if (state.axis !== 'horizontal') return;
+            if (prefersReducedMotion()) return;
+
+            const el = contentRef?.current ?? null;
+            if (!el) return;
+
+            const dir: SwipeDirection = dx < 0 ? 'left' : 'right';
+            const canNavigate = getAdjacentTabRoute(pathname, dir) !== null;
+
+            let offsetX = dx;
+            if (!canNavigate) {
+                // Rubber-band resistance at first/last tab boundary
+                offsetX = Math.sign(dx) * Math.min(
+                    SWIPE_THRESHOLDS.maxBoundaryPullPx,
+                    absDx * SWIPE_THRESHOLDS.boundaryResistance
+                );
+            } else {
+                offsetX = Math.sign(dx) * Math.min(window.innerWidth * 0.42, absDx * 0.82);
+            }
+
+            const opacity = canNavigate ? Math.max(0.7, 1 - Math.abs(offsetX) / 420) : 1;
+
+            el.style.transition = 'none';
+            el.style.willChange = 'transform, opacity';
+            el.style.transform = `translate3d(${offsetX}px, 0, 0)`;
+            el.style.opacity = String(opacity);
+        };
+
         const handleTouchCancel = (): void => {
-            touchStartRef.current = null;
+            const wasHorizontal = touchStateRef.current?.axis === 'horizontal';
+            touchStateRef.current = null;
+            if (wasHorizontal) springBack();
         };
 
         const handleTouchEnd = (e: TouchEvent): void => {
-            const start = touchStartRef.current;
-            touchStartRef.current = null;
-            if (!start || e.changedTouches.length < 1) return;
-            if ((window.visualViewport?.scale ?? 1) > SWIPE_THRESHOLDS.maxPinchZoomScale) return;
-            if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
-            if (Math.abs(window.scrollY - start.scrollY) > SWIPE_THRESHOLDS.maxScrollYDeltaPx) return;
-            if (window.getSelection?.()?.toString().trim()) return;
+            const start = touchStateRef.current;
+            touchStateRef.current = null;
+            if (!start || isNavigatingRef.current || e.changedTouches.length < 1) return;
+
+            const wasHorizontal = start.axis === 'horizontal';
+            if (
+                (window.visualViewport?.scale ?? 1) > SWIPE_THRESHOLDS.maxPinchZoomScale ||
+                document.querySelector('[role="dialog"], [aria-modal="true"]') ||
+                Math.abs(window.scrollY - start.scrollY) > SWIPE_THRESHOLDS.maxScrollYDeltaPx ||
+                Boolean(window.getSelection?.()?.toString().trim())
+            ) {
+                if (wasHorizontal) springBack();
+                return;
+            }
 
             const touch = findTouchById(e.changedTouches, start.id);
-            if (!touch) return;
+            if (!touch) {
+                if (wasHorizontal) springBack();
+                return;
+            }
 
             const direction = evaluateTabSwipe({
                 startX: start.x,
@@ -228,23 +382,58 @@ export function useTabSwipeNavigation({
                 durationMs: performance.now() - start.time,
                 viewportWidth: window.innerWidth,
             });
-            if (!direction) return;
+            if (!direction) {
+                if (wasHorizontal) springBack();
+                return;
+            }
 
             const targetRoute = getAdjacentTabRoute(pathname, direction);
-            if (targetRoute) {
-                router.push(targetRoute);
+            if (!targetRoute) {
+                if (wasHorizontal) springBack();
+                return;
             }
+
+            const el = contentRef?.current ?? null;
+            setPendingSlideDirection(direction);
+            isNavigatingRef.current = true;
+
+            if (!el || prefersReducedMotion()) {
+                router.push(targetRoute);
+                return;
+            }
+
+            // Slide outgoing page off smoothly in the swipe direction before route swap
+            const exitX = direction === 'left' ? '-28%' : '28%';
+            el.style.transition = `transform ${SWIPE_THRESHOLDS.exitDurationMs}ms cubic-bezier(0.23, 1, 0.32, 1), opacity ${SWIPE_THRESHOLDS.exitDurationMs}ms ease`;
+            el.style.transform = `translate3d(${exitX}, 0, 0)`;
+            el.style.opacity = '0';
+
+            exitTimerRef.current = setTimeout(() => {
+                exitTimerRef.current = null;
+                router.push(targetRoute);
+            }, SWIPE_THRESHOLDS.exitDurationMs - 10);
         };
 
         window.addEventListener('touchstart', handleTouchStart, { passive: true });
+        window.addEventListener('touchmove', handleTouchMove, { passive: true });
         window.addEventListener('touchend', handleTouchEnd, { passive: true });
         window.addEventListener('touchcancel', handleTouchCancel, { passive: true });
 
         return () => {
-            touchStartRef.current = null;
+            touchStateRef.current = null;
+            if (exitTimerRef.current !== null) {
+                clearTimeout(exitTimerRef.current);
+                exitTimerRef.current = null;
+            }
+            if (snapTimerRef.current !== null) {
+                clearTimeout(snapTimerRef.current);
+                snapTimerRef.current = null;
+            }
+            clearElementMotion(contentEl);
             window.removeEventListener('touchstart', handleTouchStart);
+            window.removeEventListener('touchmove', handleTouchMove);
             window.removeEventListener('touchend', handleTouchEnd);
             window.removeEventListener('touchcancel', handleTouchCancel);
         };
-    }, [pathname, disabled, router]);
+    }, [pathname, disabled, router, contentRef]);
 }
