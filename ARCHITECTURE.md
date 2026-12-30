@@ -64,7 +64,7 @@ financial-app/
 │   ├── store/                        # transactionStore (data), toastStore (notifications)
 │   ├── lib/
 │   │   ├── constants.ts              # categories, colors, locale, currency rules
-│   │   ├── tabPager.ts               # pure 3-tab pager physics (25% drag, 0.4 px/ms rolling flick, Apple rubber-band)
+│   │   ├── tabPager.ts               # tab routes, titles, and Embla watchDrag guard helpers
 │   │   ├── amountExpression.ts       # pure CSP-safe decimal & arithmetic expression parser (+ − × ÷, ÷2)
 │   │   ├── descriptionAutocomplete.ts # pure 0ms in-memory description suggestion & prediction engine
 │   │   ├── dateUtils.ts              # toISODateString and date helpers (timezone-safe)
