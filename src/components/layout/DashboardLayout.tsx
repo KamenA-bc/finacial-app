@@ -18,7 +18,12 @@ import { useAuth } from '@/components/auth/AuthProvider';
 import { StatusNotification } from '@/components/ui/StatusNotification';
 import { ExportModal } from '@/components/ui/ExportModal';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
-import { useTabSwipeNavigation } from '@/hooks/useTabSwipeNavigation';
+import {
+    consumePendingSlideDirection,
+    getSlideDirectionBetweenRoutes,
+    setPendingSlideDirection,
+    useTabSwipeNavigation,
+} from '@/hooks/useTabSwipeNavigation';
 
 interface DashboardLayoutProps {
     children: React.ReactNode;
@@ -76,9 +81,32 @@ export const DashboardLayout = ({
     const profilePopoverRef = useRef<HTMLDivElement>(null);
     const avatarBtnRef = useRef<HTMLButtonElement>(null);
     const moreBtnRef = useRef<HTMLButtonElement>(null);
+    const mainRef = useRef<HTMLElement>(null);
     const isBackgroundLocked = isExportModalOpen || isMoreOpen;
 
     useBodyScrollLock(isMoreOpen);
+
+    // Apply GPU-only directional slide-in class directly on DOM (zero re-render, no lingering transform)
+    useEffect(() => {
+        const dir = consumePendingSlideDirection();
+        const el = mainRef.current;
+        if (!dir || !el) return;
+
+        const cls = dir === 'left' ? 'animate-tab-in-right' : 'animate-tab-in-left';
+        el.classList.add(cls);
+
+        const cleanup = (): void => {
+            el.classList.remove(cls);
+        };
+        el.addEventListener('animationend', cleanup, { once: true });
+        const timer = setTimeout(cleanup, 280);
+
+        return () => {
+            clearTimeout(timer);
+            el.removeEventListener('animationend', cleanup);
+            el.classList.remove(cls);
+        };
+    }, [pathname]);
 
     const displayName = getUserDisplayName(user);
     const initials = getUserInitials(displayName, user?.email);
@@ -124,11 +152,19 @@ export const DashboardLayout = ({
         return () => document.removeEventListener('pointerdown', handlePointerOutside);
     }, [isProfileOpen]);
 
-    // Deliberate anti-accidental swipe navigation between /, /history, /statistics
+    // Responsive horizontal swipe navigation with live drag feedback between /, /history, /statistics
     useTabSwipeNavigation({
         pathname,
         disabled: isProfileOpen || isMoreOpen || isExportModalOpen,
+        contentRef: mainRef,
     });
+
+    const handleTabLinkClick = (targetHref: string): void => {
+        setIsProfileOpen(false);
+        setIsMoreOpen(false);
+        const dir = getSlideDirectionBetweenRoutes(pathname, targetHref);
+        if (dir) setPendingSlideDirection(dir);
+    };
 
     const openExportFromMore = useCallback((): void => {
         setIsMoreOpen(false);
@@ -144,7 +180,7 @@ export const DashboardLayout = ({
     }, []);
 
     return (
-        <div className="min-h-dvh bg-[#faf9f7]">
+        <div className="min-h-dvh bg-[#faf9f7] overflow-x-clip">
             {/* Header */}
             <header
                 inert={isBackgroundLocked}
@@ -174,6 +210,7 @@ export const DashboardLayout = ({
                                 <Link
                                     key={link.href}
                                     href={link.href}
+                                    onClick={() => handleTabLinkClick(link.href)}
                                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                                         isActive
                                             ? 'bg-stone-100 text-stone-900 shadow-2xs ring-1 ring-black/5'
@@ -276,6 +313,7 @@ export const DashboardLayout = ({
 
             {/* Page body */}
             <main
+                ref={mainRef}
                 inert={isBackgroundLocked}
                 className="max-w-5xl mx-auto pt-3 sm:pt-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]"
             >
@@ -295,10 +333,7 @@ export const DashboardLayout = ({
                             <Link
                                 key={link.href}
                                 href={link.href}
-                                onClick={() => {
-                                    setIsProfileOpen(false);
-                                    setIsMoreOpen(false);
-                                }}
+                                onClick={() => handleTabLinkClick(link.href)}
                                 className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[10.5px] font-semibold transition-transform duration-150 active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
                                     isActive
                                         ? 'text-emerald-700 bg-emerald-50'
